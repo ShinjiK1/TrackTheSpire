@@ -1,0 +1,12 @@
+{
+  "BURNING_BLOOD": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "IRON_CLUB": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  }
+}

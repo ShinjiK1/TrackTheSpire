@@ -3,6 +3,8 @@ using HarmonyLib;
 using MegaCrit.Sts2.Core.Modding;
 using System.Reflection;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Combat;
+using TrackTheSpire.TrackTheSpireCode.Core;
 
 namespace TrackTheSpire.TrackTheSpireCode
 {
@@ -21,7 +23,11 @@ namespace TrackTheSpire.TrackTheSpireCode
             //If you want to use scripts defined in your mod for Godot scenes, uncomment the following line.
             //Godot.Bridge.ScriptManagerBridge.LookupScriptsInAssembly(assembly);
 
-            Logger.Info("HELLO HUMAN");
+            MainFile.Logger.Info("Hi");
+
+            RelicStatFormatLoader.Load("res://TrackTheSpire/localization/eng/relic_stat_formats.json");
+
+            CombatManager.Instance.CombatEnded += _ => RelicStatsCache.ResetCombatValues();
 
             Harmony harmony = new(ModId);
 

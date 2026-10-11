@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
+using TrackTheSpire.TrackTheSpireCode.Core;
 
 namespace TrackTheSpire.TrackTheSpireCode.Patches;
 
@@ -16,9 +17,9 @@ public static class  HoverTipsPatch
         MainFile.Logger.Info("Running patch for, " + __instance.Title);
 
         string tableName = "static_hover_tips";
-        string item = "TrackTheSpire-Test_Message";
+        string item = "TrackTheSpire-Stat_Hovertip";
         LocString title = new LocString(tableName, item + ".title");
-        LocString description = new LocString(tableName, item + ".description");
+        string description = RelicStatsCache.GetFormattedDescription(__instance.Id.Entry);
         var ourTip = new HoverTip(title, description);
 
         var list = __result.ToList();
