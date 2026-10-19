@@ -1,4 +1,19 @@
 {
+  "AMETHYST_AUBERGINE": {
+    "format": "Obtained [blue]{0}[/blue] extra [gold]gold[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BAG_OF_MARBLES": {
+    "format": "Applied [blue]{0}[/blue] [gold]Vulnerable[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BREAD": {
+    "format": "Lost [blue]{0}[/blue] [gold]energy[/gold] total on turn one this run, gained [blue]{1}[/blue] [gold]energy[/gold] this run (gained [blue]{2}[/blue] [gold]energy[/gold] energy this combat)",
+    "numRunParams": 2,
+    "numCombatParams": 1
+  },
   "BURNING_BLOOD": {
     "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
     "numRunParams": 1,
@@ -6,6 +21,11 @@
   },
   "IRON_CLUB": {
     "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "ORICHALCUM": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
   }

@@ -6,14 +6,14 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
 {
     public class RelicStatFormatEntry
     {
-        public string Format { get; set; } = "";
-        public int NumRunParams { get; set; } = 0;
-        public int NumCombatParams { get; set; } = 0;
+        public string format { get; set; } = "";
+        public int numRunParams { get; set; } = 0;
+        public int numCombatParams { get; set; } = 0;
     }
 
     public static class RelicStatFormatLoader
     {
-        private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+        private static readonly JsonSerializerOptions JsonOptions = new();
 
         private static Dictionary<string, RelicStatFormatEntry> _formats = new();
 
@@ -43,17 +43,17 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
 
         public static string GetFormat(string relicId)
         {
-            return _formats.TryGetValue(relicId, out var entry) ? entry.Format : null;
+            return _formats.TryGetValue(relicId, out var entry) ? entry.format : null;
         }
 
         public static int GetNumRunParams(string relicId)
         {
-            return _formats.TryGetValue(relicId, out var entry) ? entry.NumRunParams : 0;
+            return _formats.TryGetValue(relicId, out var entry) ? entry.numRunParams : 0;
         }
 
         public static int GetNumCombatParams(string relicId)
         {
-            return _formats.TryGetValue(relicId, out var entry) ? entry.NumCombatParams : 0;
+            return _formats.TryGetValue(relicId, out var entry) ? entry.numCombatParams : 0;
         }
     }
 }
