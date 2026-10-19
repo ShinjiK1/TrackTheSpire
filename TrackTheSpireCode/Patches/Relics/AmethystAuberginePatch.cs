@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Rewards;
 using MegaCrit.Sts2.Core.Models.Relics;
 using TrackTheSpire.TrackTheSpireCode.Core;
 using MegaCrit.Sts2.Core.Rooms;
+using TrackTheSpire.TrackTheSpireCode;
 
 [HarmonyPatch(typeof(AmethystAubergine), nameof(AmethystAubergine.TryModifyRewards))]
 public static class AmethystAuberginePatch
@@ -27,6 +28,12 @@ public static class AmethystAuberginePatch
         {
             return;
         }
+        // Ectoplasm relic prevents gold gain, so if the player has it we do not update the gold gained stats anymore
+        if (__instance.Owner.GetRelic<Ectoplasm>() != null)
+        {
+            return;
+        }
+        MainFile.Logger.Info("Got Here");
         RelicStatsCache.UpdateRunStats(__instance.Id.Entry, new List<int> { __instance.DynamicVars.Gold.IntValue });
     }
 }
