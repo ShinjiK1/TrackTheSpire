@@ -4,10 +4,40 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "ANCHOR": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "BAG_OF_MARBLES": {
     "format": "Applied [blue]{0}[/blue] [gold]Vulnerable[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
+  },
+  "BAG_OF_PREPARATION": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BLACK_BLOOD": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BLOOD_VIAL": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BOOK_OF_FIVE_RINGS": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "BOUND_PHYLACTERY": {
+    "format": "[gold]Summoned[/gold] [blue]{0}[/blue] this run ([gold]Summoned[/gold] [blue]{1}[/blue] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
   },
   "BREAD": {
     "format": "Lost [blue]{0}[/blue] [gold]energy[/gold] total on turn one this run, gained [blue]{1}[/blue] [gold]energy[/gold] this run (gained [blue]{2}[/blue] [gold]energy[/gold] energy this combat)",
@@ -19,14 +49,99 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "CENTENNIAL_PUZZLE": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "CRACKED_CORE": {
+    "format": "Channeled [blue]{0}[/blue] [gold]Lightning[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "DIVINE_DESTINY": {
+    "format": "Gained [blue]{0}[/blue] [gold]stars[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "DIVINE_RIGHT": {
+    "format": "Gained [blue]{0}[/blue] [gold]stars[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "FESTIVE_POPPER": {
+    "format": "Dealt [blue]{0}[/blue] damage this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "HAPPY_FLOWER": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run ([blue]{1}[/blue] [gold]energy[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "INFUSED_CORE": {
+    "format": "Channeled [blue]{0}[/blue] [gold]Lightning[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "IRON_CLUB": {
     "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
   },
+  "LANTERN": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "MEAL_TICKET": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "ODDLY_SMOOTH_STONE": {
+    "format": "Gained [blue]{0}[/blue] [gold]Dexterity[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "ORICHALCUM": {
     "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
+  },
+  "PENDULUM": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "PHYLACTERY_UNBOUND": {
+    "format": "[gold]Summoned[/gold] [blue]{0}[/blue] this run ([gold]Summoned[/gold] [blue]{1}[/blue] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "RED_MASK": {
+    "format": "Applied [blue]{0}[/blue] [gold]Weak[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "REGAL_PILLOW": {
+    "format": "Healed for [blue]{0}[/blue] extra [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "RING_OF_THE_DRAKE": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "RING_OF_THE_SNAKE": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "VAJRA": {
+    "format": "Gained [blue]{0}[/blue] [gold]Strength[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
   }
 }

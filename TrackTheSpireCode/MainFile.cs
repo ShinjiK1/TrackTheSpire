@@ -27,7 +27,8 @@ namespace TrackTheSpire.TrackTheSpireCode
 
             RelicStatFormatLoader.Load("res://TrackTheSpire/localization/eng/relic_stat_formats.json");
 
-            CombatManager.Instance.CombatEnded += _ => RelicStatsCache.ResetCombatValues();
+            // Reset on setup (before BeforeCombatStart hooks fire) rather than on end, so last combat's stats stay viewable
+            CombatManager.Instance.CombatSetUp += _ => RelicStatsCache.ResetCombatValues();
 
             Harmony harmony = new(ModId);
 
