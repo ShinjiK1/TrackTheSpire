@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using Godot;
+using MegaCrit.Sts2.Core.Rooms;
 
 namespace TrackTheSpire.TrackTheSpireCode.Core
 {
@@ -27,7 +28,7 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
     {
         private static Dictionary<string, RelicStatData> _cache = new();
 
-        private static void Initialize()
+        public static void Reset()
         {
             _cache.Clear();
         }
@@ -45,47 +46,50 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
 
         public static void UpdateRunStats(string id, List<int> values)
         {
-            var data = GetOrCreate(id);
+            AddValues(GetOrCreate(id).runValues, values);
+            RunStatsLog.RecordRunStats(id, values);
+        }
 
-            if (data.runValues.Count == 0)
+        public static void UpdateCombatStats(string id, List<int> values) {
+            AddValues(GetOrCreate(id).combatValues, values);
+            RunStatsLog.RecordCombatStats(id, values);
+        }
+
+        // Rebuilds the totals from a run loaded from disk
+        public static void Restore(RunStatsFile run)
+        {
+            Reset();
+            foreach (var room in run.Rooms)
             {
-                data.runValues = new List<int>(values);
-            }
-            else
-            {
-                for (int i = 0; i < values.Count; i++)
+                foreach (var (id, stats) in room.Relics)
                 {
-                    if (i < data.runValues.Count)
-                    {
-                        data.runValues[i] += values[i];
-                    }
-                    else
-                    {
-                        data.runValues.Add(values[i]);
-                    }
+                    AddValues(GetOrCreate(id).runValues, stats.Run);
+                }
+            }
+
+            // Combat values stay visible until the next combat is set up, so bring back the most recent combat's
+            var lastCombat = run.Rooms.LastOrDefault(r => Enum.TryParse<RoomType>(r.RoomType, out var type) && type.IsCombatRoom());
+            if (lastCombat != null)
+            {
+                foreach (var (id, stats) in lastCombat.Relics)
+                {
+                    AddValues(GetOrCreate(id).combatValues, stats.Combat);
                 }
             }
         }
 
-        public static void UpdateCombatStats(string id, List<int> values) {
-            var data = GetOrCreate(id);
-
-            if (data.combatValues.Count == 0)
+        // Adds values element-wise, growing target if values is longer
+        internal static void AddValues(List<int> target, List<int> values)
+        {
+            for (int i = 0; i < values.Count; i++)
             {
-                data.combatValues = new List<int>(values);
-            }
-            else
-            {
-                for (int i = 0; i < values.Count; i++)
+                if (i < target.Count)
                 {
-                    if (i < data.combatValues.Count)
-                    {
-                        data.combatValues[i] += values[i];
-                    }
-                    else
-                    {
-                        data.combatValues.Add(values[i]);
-                    }
+                    target[i] += values[i];
+                }
+                else
+                {
+                    target.Add(values[i]);
                 }
             }
         }
