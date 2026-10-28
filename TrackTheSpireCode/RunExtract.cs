@@ -4,7 +4,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
 using Environment = System.Environment;
 
-namespace MyMod.MyModCode;
+namespace TrackTheSpire.TrackTheSpireCode;
 
 
 // testing many different functions to see what implementations might work for stat tracking, current file is very disorganized which I'll fix later
