@@ -29,6 +29,11 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "BONE_FLUTE": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
   "BOOK_OF_FIVE_RINGS": {
     "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
     "numRunParams": 1,
@@ -39,6 +44,11 @@
     "numRunParams": 1,
     "numCombatParams": 1
   },
+  "BOWLER_HAT": {
+    "format": "Obtained [blue]{0}[/blue] extra [gold]gold[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "BREAD": {
     "format": "Lost [blue]{0}[/blue] [gold]energy[/gold] total on turn one this run, gained [blue]{1}[/blue] [gold]energy[/gold] this run (gained [blue]{2}[/blue] [gold]energy[/gold] energy this combat)",
     "numRunParams": 2,
@@ -46,6 +56,11 @@
   },
   "BURNING_BLOOD": {
     "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "CANDELABRA": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
   },
@@ -59,6 +74,11 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "DATA_DISK": {
+    "format": "Gained [blue]{0}[/blue] [gold]Focus[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "DIVINE_DESTINY": {
     "format": "Gained [blue]{0}[/blue] [gold]stars[/gold] this run",
     "numRunParams": 1,
@@ -69,15 +89,35 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "ETERNAL_FEATHER": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "FENCING_MANUAL": {
+    "format": "[gold]Forged[/gold] [blue]{0}[/blue] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "FESTIVE_POPPER": {
     "format": "Dealt [blue]{0}[/blue] damage this run",
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "GREMLIN_HORN": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] and drew [blue]{1}[/blue] additional cards this run ([blue]{2}[/blue] [gold]energy[/gold] and [blue]{3}[/blue] additional cards this combat)",
+    "numRunParams": 2,
+    "numCombatParams": 2
+  },
   "HAPPY_FLOWER": {
     "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run ([blue]{1}[/blue] [gold]energy[/gold] this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
+  },
+  "HORN_CLEAT": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
   },
   "INFUSED_CORE": {
     "format": "Channeled [blue]{0}[/blue] [gold]Lightning[/gold] this run",
@@ -89,8 +129,28 @@
     "numRunParams": 1,
     "numCombatParams": 1
   },
+  "JOSS_PAPER": {
+    "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "KUSARIGAMA": {
+    "format": "Dealt [blue]{0}[/blue] damage this run ([blue]{1}[/blue] damage this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
   "LANTERN": {
     "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "LETTER_OPENER": {
+    "format": "Dealt [blue]{0}[/blue] damage this run ([blue]{1}[/blue] damage this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "LUCKY_FYSH": {
+    "format": "Obtained [blue]{0}[/blue] [gold]gold[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
   },
@@ -98,6 +158,16 @@
     "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
+  },
+  "MERCURY_HOURGLASS": {
+    "format": "Dealt [blue]{0}[/blue] damage this run ([blue]{1}[/blue] damage this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "NUNCHAKU": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run ([blue]{1}[/blue] [gold]energy[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
   },
   "ODDLY_SMOOTH_STONE": {
     "format": "Gained [blue]{0}[/blue] [gold]Dexterity[/gold] this run",
@@ -109,18 +179,48 @@
     "numRunParams": 1,
     "numCombatParams": 1
   },
+  "ORNAMENTAL_FAN": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "PANTOGRAPH": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "PARRYING_SHIELD": {
+    "format": "Dealt [blue]{0}[/blue] damage this run ([blue]{1}[/blue] damage this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
   "PENDULUM": {
     "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
+  },
+  "PERMAFROST": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
   },
   "PHYLACTERY_UNBOUND": {
     "format": "[gold]Summoned[/gold] [blue]{0}[/blue] this run ([gold]Summoned[/gold] [blue]{1}[/blue] this combat)",
     "numRunParams": 1,
     "numCombatParams": 1
   },
+  "PLANISPHERE": {
+    "format": "Healed for [blue]{0}[/blue] [gold]HP[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
   "RED_MASK": {
     "format": "Applied [blue]{0}[/blue] [gold]Weak[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "RED_SKULL": {
+    "format": "Gained [blue]{0}[/blue] [gold]Strength[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
   },
@@ -128,6 +228,11 @@
     "format": "Healed for [blue]{0}[/blue] extra [gold]HP[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
+  },
+  "REPTILE_TRINKET": {
+    "format": "Gained [blue]{0}[/blue] temporary [gold]Strength[/gold] this run ([blue]{1}[/blue] temporary [gold]Strength[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
   },
   "RING_OF_THE_DRAKE": {
     "format": "Drew [blue]{0}[/blue] additional cards this run ([blue]{1}[/blue] additional cards this combat)",
@@ -139,8 +244,38 @@
     "numRunParams": 1,
     "numCombatParams": 0
   },
+  "RIPPLE_BASIN": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "SNECKO_SKULL": {
+    "format": "Applied [blue]{0}[/blue] extra [gold]Poison[/gold] this run ([blue]{1}[/blue] extra [gold]Poison[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
+  "SPARKLING_ROUGE": {
+    "format": "Gained [blue]{0}[/blue] [gold]Strength[/gold] and [blue]{1}[/blue] [gold]Dexterity[/gold] this run",
+    "numRunParams": 2,
+    "numCombatParams": 0
+  },
+  "TUNING_FORK": {
+    "format": "Gained [blue]{0}[/blue] [gold]block[/gold] this run ([blue]{1}[/blue] [gold]block[/gold] this combat)",
+    "numRunParams": 1,
+    "numCombatParams": 1
+  },
   "VAJRA": {
     "format": "Gained [blue]{0}[/blue] [gold]Strength[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "VAMBRACE": {
+    "format": "Gained [blue]{0}[/blue] extra [gold]block[/gold] this run",
+    "numRunParams": 1,
+    "numCombatParams": 0
+  },
+  "VENERABLE_TEA_SET": {
+    "format": "Gained [blue]{0}[/blue] [gold]energy[/gold] this run",
     "numRunParams": 1,
     "numCombatParams": 0
   }
