@@ -28,5 +28,6 @@ public static class VambracePatch
             return;
         }
         RelicStatsCache.UpdateRunStats(__instance.Id.Entry, new List<int> { extraBlock });
+        RelicStatsCache.UpdateCombatStats(__instance.Id.Entry, new List<int> { extraBlock });
     }
 }

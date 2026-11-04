@@ -53,18 +53,6 @@ public static class CharonsAshesDamagePatch
         //Only the first damage call while the mark is set is CharonsAshes' own
         CharonsAshesPatch.DealingDamage = null;
         //Damage is dealt over several awaits (hit animations), so wait for it to finish before counting it.
-        __result = UpdateStatsAfterDamage(charonsAshes, __result);
-    }
-
-    private static async Task<IEnumerable<DamageResult>> UpdateStatsAfterDamage(CharonsAshes charonsAshes, Task<IEnumerable<DamageResult>> damageTask)
-    {
-        IEnumerable<DamageResult> results = await damageTask;
-        int damageDealt = RelicEffectHelpers.DamageDealt(results);
-        if (damageDealt > 0)
-        {
-            RelicStatsCache.UpdateRunStats(charonsAshes.Id.Entry, new List<int> { damageDealt });
-            RelicStatsCache.UpdateCombatStats(charonsAshes.Id.Entry, new List<int> { damageDealt });
-        }
-        return results;
+        __result = RelicEffectHelpers.UpdateStatsAfterDamage(charonsAshes, __result);
     }
 }

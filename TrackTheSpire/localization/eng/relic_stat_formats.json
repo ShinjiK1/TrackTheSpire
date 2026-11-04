@@ -485,7 +485,7 @@
     "numCombatParams": 0
   },
   "VAMBRACE": {
-    "format": "Gained [blue]{0}[/blue] extra [gold]block[/gold] this run",
+    "format": "Gained [blue]{0}[/blue] extra [gold]block[/gold] this run ([blue]{1}[/blue] extra [gold]block[/gold] this combat)",
     "numRunParams": 1,
     "numCombatParams": 0
   },

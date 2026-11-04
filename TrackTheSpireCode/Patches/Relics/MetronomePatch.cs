@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
-using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models.Relics;
@@ -19,27 +18,6 @@ public static class MetronomePatch
 
     static void Postfix(DamageVar damageVar, Creature? dealer, ref Task<IEnumerable<DamageResult>> __result)
     {
-        Metronome? metronome = RelicEffectHelpers.FindRelicDealingDamage<Metronome>(dealer, damageVar);
-        if (metronome == null)
-        {
-            return;
-        }
-        if (metronome.Owner.NetId != LocalContext.NetId)
-        {
-            return;
-        }
-        //Damage is dealt over several awaits (hit animations), so wait for it to finish before counting it.
-        __result = UpdateStatsAfterDamage(metronome, __result);
-    }
-
-    private static async Task<IEnumerable<DamageResult>> UpdateStatsAfterDamage(Metronome metronome, Task<IEnumerable<DamageResult>> damageTask)
-    {
-        IEnumerable<DamageResult> results = await damageTask;
-        int damageDealt = RelicEffectHelpers.DamageDealt(results);
-        if (damageDealt > 0)
-        {
-            RelicStatsCache.UpdateRunStats(metronome.Id.Entry, new List<int> { damageDealt });
-        }
-        return results;
+        RelicEffectHelpers.TrackRelicDamage<Metronome>(damageVar, dealer, ref __result, updateCombatStats: false);
     }
 }

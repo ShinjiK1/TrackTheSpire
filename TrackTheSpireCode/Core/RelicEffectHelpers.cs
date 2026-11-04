@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
@@ -112,6 +113,37 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
                 damageDealt += result.BlockedDamage + result.UnblockedDamage + result.OverkillDamage;
             }
             return damageDealt;
+        }
+
+        // The whole Postfix of a damage relic patch on DamageVarOverloads: if this damage came from the local player's relic
+        // of type T, replaces the damage task with one that also adds the damage dealt to that relic's stats.
+        // (The patch classes themselves can't be generic, since Harmony's PatchAll skips open generic classes.)
+        public static void TrackRelicDamage<T>(DamageVar damageVar, Creature? dealer, ref Task<IEnumerable<DamageResult>> damageTask, bool updateCombatStats = true) where T : RelicModel
+        {
+            T? relic = FindRelicDealingDamage<T>(dealer, damageVar);
+            if (relic == null || relic.Owner.NetId != LocalContext.NetId)
+            {
+                return;
+            }
+            damageTask = UpdateStatsAfterDamage(relic, damageTask, updateCombatStats);
+        }
+
+        // CreatureCmd.Damage is async and hands back its task before the damage is done (it's dealt over several awaits,
+        // e.g. hit animations), so this waits for the damage to finish before adding the damage dealt to the relic's stats.
+        // Returns the same results, so the game's code awaiting the damage gets exactly what it would have.
+        public static async Task<IEnumerable<DamageResult>> UpdateStatsAfterDamage(RelicModel relic, Task<IEnumerable<DamageResult>> damageTask, bool updateCombatStats = true)
+        {
+            IEnumerable<DamageResult> results = await damageTask;
+            int damageDealt = DamageDealt(results);
+            if (damageDealt > 0)
+            {
+                RelicStatsCache.UpdateRunStats(relic.Id.Entry, new List<int> { damageDealt });
+                if (updateCombatStats)
+                {
+                    RelicStatsCache.UpdateCombatStats(relic.Id.Entry, new List<int> { damageDealt });
+                }
+            }
+            return results;
         }
     }
 }
