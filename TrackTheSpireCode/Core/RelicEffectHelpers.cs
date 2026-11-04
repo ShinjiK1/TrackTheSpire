@@ -47,6 +47,39 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             return Math.Max(0, Math.Min(count, Math.Min(cardsLeftToDraw, roomInHand)));
         }
 
+        // For relics that add to the start of turn hand draw (ModifyHandDraw): how many of the extra cards will actually be drawn,
+        // given that count cards were already going to be drawn
+        public static int AdditionalHandDrawCards(Player player, decimal count, int extraCards)
+        {
+            return CardsThatWouldBeDrawn(player, (int)count + extraCards, true) - CardsThatWouldBeDrawn(player, (int)count, true);
+        }
+
+        // A card's current energy and star cost, including every cost modifier.
+        // Cards without a cost (e.g. unplayable cards, or no star cost) have a negative cost, which counts as 0.
+        public static (int energy, int stars) GetCardCost(CardModel card)
+        {
+            return (Math.Max(0, card.EnergyCost.GetWithModifiers(CostModifiers.All)), Math.Max(0, card.GetStarCostWithModifiers()));
+        }
+
+        // Snapshot of the cards' costs, to compare against after a relic changes them
+        public static Dictionary<CardModel, (int energy, int stars)> GetCardCosts(IEnumerable<CardModel> cards)
+        {
+            return cards.ToDictionary(card => card, GetCardCost);
+        }
+
+        // How much energy and star cost the cards in the snapshot have lost since it was taken
+        public static (int energy, int stars) CostReducedSince(Dictionary<CardModel, (int energy, int stars)> previousCosts)
+        {
+            (int energy, int stars) reduced = (0, 0);
+            foreach ((CardModel card, (int energy, int stars) previous) in previousCosts)
+            {
+                (int energy, int stars) current = GetCardCost(card);
+                reduced.energy += Math.Max(0, previous.energy - current.energy);
+                reduced.stars += Math.Max(0, previous.stars - current.stars);
+            }
+            return reduced;
+        }
+
         // Relics deal damage by passing their own DamageVar to one of these CreatureCmd.Damage overloads, so damage relic patches
         // patch all of them and use FindRelicDealingDamage to pick out their relic's damage.
         // The patches take the damageVar and dealer arguments by name, so only overloads with both are returned.
