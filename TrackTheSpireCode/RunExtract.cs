@@ -2,6 +2,7 @@
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Extensions;
 using Environment = System.Environment;
 
 namespace TrackTheSpire.TrackTheSpireCode;
@@ -26,12 +27,17 @@ public static class RunExtract
     
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
-    private static Dictionary<String, (String[], int[])> _events = new Dictionary<String, (String[], int[])>();
+    private static Dictionary<String, (List<String> Options, List<int> Counts)> _events = new Dictionary<String, (List<String> Options, List<int> Counts)>();
+    
+    private static string path3 = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
+        "sts2_mod_test_events2.txt");
+ 
     
     // method to test extracting data from run files
     public static void Extract()
     {
-        
+        File.WriteAllText(path3, ""); // TEST LINE REMOVE LATER
         string userDataPath = Path.Combine(OS.GetUserDataDir(), "steam"); // provides path to game's user-data dir
         string[] steamIdFolders = Directory.GetDirectories(userDataPath);
 
@@ -55,6 +61,7 @@ public static class RunExtract
                 ReadRunTest(runFile); // parses each individual runfile
                 CardPickRates(runFile);
                 RelicPickRates(runFile);
+                EventStats(runFile);
             }
             
             // additional data to store in test file, manually compare to see if it matches
@@ -63,6 +70,7 @@ public static class RunExtract
             File.AppendAllText(path, "" + userDataPath + "\n");
             CardStats();
             RelicStats();
+            printEventDictionary();
         }
     }
 
@@ -192,30 +200,73 @@ public static class RunExtract
                 _events.Add(eve.Id.ToString(), ([], []));
         }
 
-        foreach (KeyValuePair<String, (String[], int[])> kvp in _events)
+        foreach (KeyValuePair<String, (List<String>, List<int>)> kvp in _events)
         {
             File.AppendAllText(path, kvp.Key + " | " + kvp.Value + "\n");
         }
     }
 
 
-    // public static void EventTest()
+    private static void EventStats(string path)
+    {
+        string[] lines = File.ReadAllLines(path);
+        string eventConfirm = "";
+        int period;
+        int colon;
+        string eventChoice;
+        
+
+        for (int i = 0; i < lines.Length - 1; i+=1)
+        {
+            eventConfirm = lines[i + 1];
+            if (lines[i].Contains("key") && eventConfirm.Contains("events"))
+            {
+                period = lines[i].IndexOf(".");
+                colon = lines[i].IndexOf(":");
+                eventChoice = "EVENT." + lines[i].Substring(colon + 3, period - (colon + 3));
+                if (_events.ContainsKey(eventChoice)){
+                    
+                    int optionIndex = _events[eventChoice].Options.IndexOf(lines[i]);
+
+                    if (optionIndex == -1)
+                    {
+                        _events[eventChoice].Options.Add(lines[i]);
+                        _events[eventChoice].Counts.Add(0);
+                    }
+                    else
+                    { 
+                        _events[eventChoice].Counts[optionIndex]++;
+                    }
+       
+                    File.AppendAllText(path3, eventChoice + "\n");
+                }
+                
+            }
+        }
+    }
+
+    // private static void EventPickRates()
     // {
-    //
-    //     string path = Path.Combine(
-    //         Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-    //         "sts2_events_metric.txt");
-    //     File.WriteAllText(path, "");
-    //
-    //     foreach (EventModel eve in ModelDb.AllEvents)
-    //     {
-    //         File.AppendAllText(path, eve.Title.LocEntryKey + "\n");
-    //         foreach (EventOption option in eve.CurrentOptions)
-    //         {
-    //             File.AppendAllText(path, option.TextKey + "\n");
-    //         }
-    //     }
+    //     
+    //     foreach (string )
+    //     
     // }
+
+    private static void printEventDictionary()
+    {
+        string path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
+            "sts2_mod_test_events3.txt");
+        File.WriteAllText(path, "");
+        
+        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts)> kvp in _events)
+        {
+            for (int i = 0; i < kvp.Value.Options.Count; i += 1)
+            {
+                File.AppendAllText(path, kvp.Value.Options[i] + " " + kvp.Value.Counts[i] + "\n");
+            }
+        }
+    }
     
     // method to test parsing through run files
     private static void ReadRunTest(string path)

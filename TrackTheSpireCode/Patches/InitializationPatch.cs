@@ -9,11 +9,10 @@ public static class InitializationPatch
     [HarmonyPostfix]
     public static void AfterExecuteEssential()
     {
-        // RunExtract.CardPopulate();
-        // RunExtract.RelicPopulate();
-        // RunExtract.EventPopulate();
-        // RunExtract.Extract();
-        // RunExtract.EventTest();
+        RunExtract.CardPopulate();
+        RunExtract.RelicPopulate();
+        RunExtract.EventPopulate();
+        RunExtract.Extract();
     }
     
     
