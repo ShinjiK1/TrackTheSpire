@@ -50,25 +50,15 @@ public static class RunExtract
             string[] runFiles = Directory.GetFiles(modPath, "*.run",  
                 SearchOption.AllDirectories); // store all run files
             
-            string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-                "sts2_mod_test.txt");
-            
-            File.WriteAllText(path, "");
             File.WriteAllText(_deaths, "");
             
             foreach (string runFile in runFiles) // store path of each runfile into test file
             {
-                File.AppendAllText(path,runFile + "\n"); 
-                CardPickRates(runFile);
-                RelicPickRates(runFile);
+                CardStats(runFile);
+                RelicStats(runFile);
                 EventStats(runFile);
             }
             
-            // additional data to store in test file, manually compare to see if it matches
-            File.AppendAllText(path, "" + _wins + "\n");
-            File.AppendAllText(path, "" + _totalRuns + "\n");
-            File.AppendAllText(path, "" + userDataPath + "\n");
             CardStats();
             RelicStats();
             InitialEventPickRates();
@@ -80,10 +70,6 @@ public static class RunExtract
 
     public static void CardPopulate()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_cards.txt");
-        File.WriteAllText(path, "");
         
         foreach (CardModel card in ModelDb.AllCards)
         {
@@ -93,14 +79,10 @@ public static class RunExtract
                 _cards.Add(card.Id.ToString(), new Stats{Offered = 0, Picked = 0});
             }
         }
-
-        foreach (KeyValuePair<String, Stats> kvp in _cards)
-        {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + "\n");
-        }
+        
     }
 
-    private static void CardPickRates(string path)
+    private static void CardStats(string path)
     {
         string[] lines = File.ReadAllLines(path);
         string currentCard;
@@ -197,7 +179,7 @@ public static class RunExtract
         }
     }
 
-    private static void RelicPickRates(string path)
+    private static void RelicStats(string path)
     {
         
         string[] lines = File.ReadAllLines(path);
