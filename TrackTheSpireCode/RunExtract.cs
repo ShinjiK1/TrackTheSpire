@@ -20,12 +20,6 @@ public class Stats
 
 public static class RunExtract
 {
-    private static int _wins = 0;
-    private static int _totalRuns = 0;
-    
-    // temp file to store deaths
-    private static string _deaths = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-        "sts2_mod_deaths.txt"); 
     
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
@@ -49,8 +43,6 @@ public static class RunExtract
             
             string[] runFiles = Directory.GetFiles(modPath, "*.run",  
                 SearchOption.AllDirectories); // store all run files
-            
-            File.WriteAllText(_deaths, "");
             
             foreach (string runFile in runFiles) // store path of each runfile into test file
             {
