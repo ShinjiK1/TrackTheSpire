@@ -14,6 +14,8 @@ public class Stats
 {
     public int Offered { get; set;}
     public int Picked { get; set;}
+    // public int Wins { get; set;}
+    // public int Losses { get; set;}
 }
 
 public static class RunExtract
@@ -58,7 +60,6 @@ public static class RunExtract
             foreach (string runFile in runFiles) // store path of each runfile into test file
             {
                 File.AppendAllText(path,runFile + "\n"); 
-                ReadRunTest(runFile); // parses each individual runfile
                 CardPickRates(runFile);
                 RelicPickRates(runFile);
                 EventStats(runFile);
@@ -70,7 +71,8 @@ public static class RunExtract
             File.AppendAllText(path, "" + userDataPath + "\n");
             CardStats();
             RelicStats();
-            printEventDictionary();
+            InitialEventPickRates();
+            PrintEventDictionary();
         }
     }
 
@@ -114,6 +116,16 @@ public static class RunExtract
                     if (lines[i + 2].Contains("true"))
                     {
                         _cards[currentCard].Picked++;
+
+                        if (lines[^2].Contains("true"))
+                        {
+                            // _cards[currentCard].Wins++;
+                        }
+                        else
+                        {
+                            // _cards[currentCard].Losses++;
+                        }
+                        
                     }
                 }
                 
@@ -129,11 +141,17 @@ public static class RunExtract
             "sts2_mod_test_cards_picked.txt");
         File.WriteAllText(path, "");
         
-        foreach (KeyValuePair<String, Stats> kvp in _cards)
-        {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + "\n");
-        }
+        // foreach (KeyValuePair<String, Stats> kvp in _cards)
+        // {
+        //     File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + "\n");
+        // }
     }
+
+    // public static double CardStats(string cardName)
+    // {
+    //     return _cards[cardName].Picked / (1.0 * _cards[cardName].Offered);
+    // }
+    
 
     public static void RelicPopulate()
     {
@@ -210,20 +228,16 @@ public static class RunExtract
     private static void EventStats(string path)
     {
         string[] lines = File.ReadAllLines(path);
-        string eventConfirm = "";
-        int period;
-        int colon;
-        string eventChoice;
         
 
         for (int i = 0; i < lines.Length - 1; i+=1)
         {
-            eventConfirm = lines[i + 1];
+            string eventConfirm = lines[i + 1];
             if (lines[i].Contains("key") && eventConfirm.Contains("events"))
             {
-                period = lines[i].IndexOf(".");
-                colon = lines[i].IndexOf(":");
-                eventChoice = "EVENT." + lines[i].Substring(colon + 3, period - (colon + 3));
+                int period = lines[i].IndexOf(".");
+                int colon = lines[i].IndexOf(":");
+                string eventChoice = "EVENT." + lines[i].Substring(colon + 3, period - (colon + 3));
                 if (_events.ContainsKey(eventChoice)){
                     
                     int optionIndex = _events[eventChoice].Options.IndexOf(lines[i]);
@@ -231,7 +245,7 @@ public static class RunExtract
                     if (optionIndex == -1)
                     {
                         _events[eventChoice].Options.Add(lines[i]);
-                        _events[eventChoice].Counts.Add(0);
+                        _events[eventChoice].Counts.Add(1);
                     }
                     else
                     { 
@@ -244,15 +258,35 @@ public static class RunExtract
             }
         }
     }
+    
+    
 
-    // private static void EventPickRates()
-    // {
-    //     
-    //     foreach (string )
-    //     
-    // }
+    private static void InitialEventPickRates()
+    {
 
-    private static void printEventDictionary()
+        foreach (KeyValuePair<String, (List<String>, List<int>)> kvp in _events)
+        {
+            string eventName = kvp.Key;
+            var options = kvp.Value.Item1;
+            var counts = kvp.Value.Item2;
+            
+            
+            _events[eventName].Counts.Add(0);
+
+            for (int i = 0; i < options.Count; i++)
+            {
+                if (options[i].Contains("INITIAL"))
+                { 
+                    _events[eventName].Counts[^1] += _events[eventName].Counts[i];
+                }
+            }
+ 
+        }
+        
+        
+    }
+
+    private static void PrintEventDictionary()
     {
         string path = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
@@ -263,34 +297,10 @@ public static class RunExtract
         {
             for (int i = 0; i < kvp.Value.Options.Count; i += 1)
             {
-                File.AppendAllText(path, kvp.Value.Options[i] + " " + kvp.Value.Counts[i] + "\n");
+                File.AppendAllText(path, kvp.Value.Options[i] + " " + kvp.Value.Counts[i] + " " + kvp.Value.Counts[^1] + "\n");
             }
         }
     }
     
-    // method to test parsing through run files
-    private static void ReadRunTest(string path)
-    {
 
-        // count # of wins and total runs
-        foreach (string line in File.ReadAllLines(path))
-        {
-            if (line.Contains("win"))
-            {
-                if (line.Contains("true"))
-                {
-                    _wins+=1;
-                }
-
-                _totalRuns += 1;
-            }
-
-            // extract death encounters and store in death file
-            if (line.Contains("killed_by_encounter"))
-            {
-                File.AppendAllText(_deaths, line + "\n");
-            }
-            
-        }
-    }
 }
