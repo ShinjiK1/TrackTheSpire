@@ -12,10 +12,10 @@ namespace TrackTheSpire.TrackTheSpireCode;
 
 public class Stats
 {
-    public int Offered { get; set;}
-    public int Picked { get; set;}
-    // public int Wins { get; set;}
-    // public int Losses { get; set;}
+    public int Offered { get; set; } = 0;
+    public int Picked { get; set; } = 0;
+    public int Wins { get; set; } = 0;
+    public int Losses { get; set; } = 0;
 }
 
 public static class RunExtract
@@ -73,6 +73,8 @@ public static class RunExtract
             RelicStats();
             InitialEventPickRates();
             PrintEventDictionary();
+            
+            CardStatsTester();
         }
     }
 
@@ -119,11 +121,11 @@ public static class RunExtract
 
                         if (lines[^2].Contains("true"))
                         {
-                            // _cards[currentCard].Wins++;
+                            _cards[currentCard].Wins++;
                         }
                         else
                         {
-                            // _cards[currentCard].Losses++;
+                            _cards[currentCard].Losses++;
                         }
                         
                     }
@@ -141,16 +143,40 @@ public static class RunExtract
             "sts2_mod_test_cards_picked.txt");
         File.WriteAllText(path, "");
         
-        // foreach (KeyValuePair<String, Stats> kvp in _cards)
-        // {
-        //     File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + "\n");
-        // }
+        foreach (KeyValuePair<String, Stats> kvp in _cards)
+        {
+            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + "\n");
+        }
+    }
+    
+    public static double CardPickRate(CardModel card)
+    {
+        return (1.0 * _cards[card.Id.ToString()].Picked)/_cards[card.Id.ToString()].Offered;
     }
 
-    // public static double CardStats(string cardName)
-    // {
-    //     return _cards[cardName].Picked / (1.0 * _cards[cardName].Offered);
-    // }
+    public static double CardWinRate(CardModel card)
+    {
+        return (1.0 * _cards[card.Id.ToString()].Wins)/(_cards[card.Id.ToString()].Wins + _cards[card.Id.ToString()].Losses);
+    }
+    
+    
+    public static void CardStatsTester()
+    {
+        string path = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
+            "sts2_mod_test_cards_stats.txt");
+        File.WriteAllText(path, "");
+        foreach (CardModel card in ModelDb.AllCards)
+        {
+            string cardName = (card.Id.ToString());
+
+            if (_cards.ContainsKey(cardName))
+            { 
+                File.AppendAllText(path, cardName + " | Pickrate: " + CardPickRate(card) + " | Winrate: " + CardWinRate(card) + "\n");
+            }
+            
+        }
+    }
     
 
     public static void RelicPopulate()
