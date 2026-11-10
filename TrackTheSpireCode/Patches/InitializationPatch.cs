@@ -1,5 +1,6 @@
 ﻿using HarmonyLib;
 using MegaCrit.Sts2.Core.Helpers;
+using TrackTheSpire.TrackTheSpireCode.Core;
 
 namespace TrackTheSpire.TrackTheSpireCode.Patches;
 
