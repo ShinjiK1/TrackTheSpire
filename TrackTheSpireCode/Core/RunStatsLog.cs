@@ -263,6 +263,9 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
 
         private static string HistoryPath(long startTime) => Path.Combine(StatsDir, HistoryDirName, $"{startTime}.stats.json");
 
+        // A finished run's stats, or null if none were saved for it (e.g. it was played without the mod)
+        public static RunStatsFile? ReadHistory(long startTime) => TryRead(HistoryPath(startTime));
+
         private static void Write(string path, RunStatsFile run)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);

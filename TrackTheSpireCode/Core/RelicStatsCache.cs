@@ -12,13 +12,15 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
         public int triggersThisCombat;
         public List<int> runValues { get; set; }
         public List<int> combatValues { get; set; }
-        public string format = ""; //The format string for the relic stat tooltip description
+        public string runFormat = ""; //The format string for the run stats part of the tooltip description, filled from runValues
+        public string combatFormat = ""; //The format string for the combat stats part, filled from combatValues
         // runParams = length of runValues, combatParams = length of combatValues
         public RelicStatData(string id) {
             triggersThisRun = 0;
             triggersThisCombat = 0;
-            MainFile.Logger.Info("Format for " + id + ": " + RelicStatFormatLoader.GetFormat(id));
-            format = RelicStatFormatLoader.GetFormat(id) ?? "";
+            runFormat = RelicStatFormatLoader.GetRunFormat(id) ?? "";
+            combatFormat = RelicStatFormatLoader.GetCombatFormat(id) ?? "";
+            MainFile.Logger.Info("Formats for " + id + ": " + runFormat + " | " + combatFormat);
             runValues = new List<int>(new int[RelicStatFormatLoader.GetNumRunParams(id)]);
             combatValues = new List<int>(new int[RelicStatFormatLoader.GetNumCombatParams(id)]);
         }
@@ -123,17 +125,36 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             return data.combatValues;
         }
 
-        public static string GetFormattedDescription(string id)
+        // Just the run stats, e.g. "Gained [blue]5[/blue] [gold]block[/gold] this run". Empty if the relic has no run format.
+        public static string GetFormattedRunStats(string id)
         {
             var data = GetOrCreate(id);
-            if (data == null || string.IsNullOrEmpty(data.format))
+            return FormatValues(data.runFormat, data.runValues);
+        }
+
+        // Just the combat stats, e.g. "([blue]2[/blue] [gold]block[/gold] this combat)". Empty if the relic has no combat format.
+        public static string GetFormattedCombatStats(string id)
+        {
+            var data = GetOrCreate(id);
+            return FormatValues(data.combatFormat, data.combatValues);
+        }
+
+        // The full hovertip description: the run stats followed by the combat stats, separated by a space
+        public static string GetFormattedDescription(string id)
+        {
+            string runStats = GetFormattedRunStats(id);
+            string combatStats = GetFormattedCombatStats(id);
+            if (runStats == "" && combatStats == "")
             {
                 return "Stats currently unimplemented";
             }
 
-            var args = data.runValues.ConvertAll(v => (object)v);
-            args.AddRange(data.combatValues.ConvertAll(v => (object)v));
-            return string.Format(data.format, args.ToArray());
+            return string.Join(" ", new[] { runStats, combatStats }.Where(s => s != ""));
+        }
+
+        internal static string FormatValues(string format, List<int> values)
+        {
+            return string.IsNullOrEmpty(format) ? "" : string.Format(format, values.ConvertAll(v => (object)v).ToArray());
         }
     }
 }
