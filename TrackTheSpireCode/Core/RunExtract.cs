@@ -1,9 +1,8 @@
-﻿using Godot;
-using MegaCrit.Sts2.Core.Entities.Cards;
+﻿using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
-using Environment = System.Environment;
+using TrackTheSpire.TrackTheSpireCode.Core;
 
 namespace TrackTheSpire.TrackTheSpireCode;
 
@@ -20,43 +19,52 @@ public class Stats
 
 public static class RunExtract
 {
-    
+    // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
+    private const string RunHistoryDirName = "history";
+
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
     private static Dictionary<String, (List<String> Options, List<int> Counts)> _events = new Dictionary<String, (List<String> Options, List<int> Counts)>();
     
     
-    // method to test extracting data from run files
+    // Clears every stat, so they can be rebuilt from a different save profile's runs
+    public static void Reset()
+    {
+        _cards.Clear();
+        _relics.Clear();
+        _events.Clear();
+    }
+
+    // Parses every finished run in the current save profile's run history, then writes the test output files into that
+    // profile's TrackTheSpire folder (next to the relic stats history folder).
+    // Must run after the game picks a save profile and after Reset + the Populate methods (see InitializationPatch).
     public static void Extract()
     {
-        
-        string userDataPath = Path.Combine(OS.GetUserDataDir(), "steam"); // provides path to game's user-data dir
-        string[] steamIdFolders = Directory.GetDirectories(userDataPath);
+        string historyPath = Path.Combine(RunStatsLog.ProfileSavesDir, RunHistoryDirName);
 
-        foreach (string steamIdFolder in steamIdFolders)
+        if (Directory.Exists(historyPath))
         {
-            string modPath = Path.Combine(steamIdFolder, "modded"); // dir for modded profile
-            
-            string[] runFiles = Directory.GetFiles(modPath, "*.run",  
-                SearchOption.AllDirectories); // store all run files
-            
-            foreach (string runFile in runFiles) 
+            string[] runFiles = Directory.GetFiles(historyPath, "*.run"); // store this profile's run files
+
+            foreach (string runFile in runFiles)
             {
                 CardStats(runFile);
                 RelicStats(runFile);
                 EventStats(runFile);
             }
-            
-            InitialEventPickRates();
-            
-            //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
-            CardStatsFile();
-            RelicStatsFile();
-            PrintEventDictionary();
-            CardStatsTester();
-            
         }
+
+        InitialEventPickRates();
+
+        //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
+        Directory.CreateDirectory(RunStatsLog.StatsDir);
+        CardStatsFile();
+        RelicStatsFile();
+        PrintEventDictionary();
+        CardStatsTester();
     }
+
+    private static string StatsFilePath(string fileName) => Path.Combine(RunStatsLog.StatsDir, fileName);
 
     // Fills up card dictionary with every non-starter/curse cards
     public static void CardPopulate()
@@ -113,9 +121,7 @@ public static class RunExtract
     // Test file that lists every card name and their associated stats
     private static void CardStatsFile()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_cards_picked.txt");
+        string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
         File.WriteAllText(path, "");
         
         foreach (KeyValuePair<String, Stats> kvp in _cards)
@@ -152,9 +158,7 @@ public static class RunExtract
     // Test file that lists every card and their associated pick and winrates
     public static void CardStatsTester()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_cards_stats.txt");
+        string path = StatsFilePath("sts2_mod_test_cards_stats.txt"); // test file
         File.WriteAllText(path, "");
         foreach (CardModel card in ModelDb.AllCards)
         {
@@ -204,9 +208,7 @@ public static class RunExtract
     // Test file that lists every relic and how many times it was offered
     private static void RelicStatsFile()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_relics_picked.txt");
+        string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
         File.WriteAllText(path, "");
         
         foreach (KeyValuePair<String, Stats> kvp in _relics)
@@ -292,9 +294,7 @@ public static class RunExtract
     // Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
     private static void PrintEventDictionary()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_events_dictionary.txt");
+        string path = StatsFilePath("sts2_mod_test_events_dictionary.txt"); // test file
         File.WriteAllText(path, "");
         
         foreach (KeyValuePair<String, (List<String> Options, List<int> Counts)> kvp in _events)
