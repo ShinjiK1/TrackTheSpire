@@ -89,15 +89,36 @@ public static class RunExtract
         
         for (int i = 0; i < lines.Length; i += 1)
         {
+            
+            if (lines[i].Contains("shop"))
+            {
+                while (i < lines.Length && !lines[i].Contains("room_type"))
+                {
+                    i++;
+                }
+            }
+            
             if (lines[i].Contains("id") && lines[i].Contains("CARD"))
             {
                 int cardStart = lines[i].IndexOf("CARD");
                 currentCard = lines[i].Substring(cardStart, lines[i].Length - cardStart - 1);
+                
 
                 if (_cards.ContainsKey(currentCard))
                 { 
                     _cards[currentCard].Offered++;
-                    if (lines[i + 2].Contains("true"))
+
+                    while (i < lines.Length && !lines[i].Contains("was_picked"))
+                    {
+                        i++;
+                    }
+
+                    if (i >= lines.Length)
+                    {
+                        break;
+                    }
+                    
+                    if (lines[i].Contains("true"))
                     {
                         _cards[currentCard].Picked++;
 
@@ -112,8 +133,6 @@ public static class RunExtract
                         
                     }
                 }
-                
-
             }
         }
     }
@@ -348,7 +367,7 @@ public static class RunExtract
         {
             for (int i = 0; i < kvp.Value.Options.Count; i += 1)
             {
-                File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Options[i] + " | " + kvp.Value.Counts[i] + " | " + kvp.Value.Counts[^1] + " | " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
+                File.AppendAllText(path, kvp.Value.Options[i] + " | " + kvp.Value.Counts[i] + " | " + kvp.Value.Counts[^1] + " | " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
                                          kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
                 
             }
