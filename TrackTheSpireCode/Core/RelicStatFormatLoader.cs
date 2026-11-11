@@ -4,9 +4,11 @@ using FileAccess = Godot.FileAccess;
 
 namespace TrackTheSpire.TrackTheSpireCode.Core
 {
+    // Each format numbers its placeholders from {0} against its own values, so either can be shown on its own
     public class RelicStatFormatEntry
     {
-        public string format { get; set; } = "";
+        public string runFormat { get; set; } = ""; // {0}, {1}, ... are the run values
+        public string combatFormat { get; set; } = ""; // {0}, {1}, ... are the combat values; empty if no combat stats
         public int numRunParams { get; set; } = 0;
         public int numCombatParams { get; set; } = 0;
     }
@@ -41,9 +43,14 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             }
         }
 
-        public static string GetFormat(string relicId)
+        public static string GetRunFormat(string relicId)
         {
-            return _formats.TryGetValue(relicId, out var entry) ? entry.format : null;
+            return _formats.TryGetValue(relicId, out var entry) ? entry.runFormat : null;
+        }
+
+        public static string GetCombatFormat(string relicId)
+        {
+            return _formats.TryGetValue(relicId, out var entry) ? entry.combatFormat : null;
         }
 
         public static int GetNumRunParams(string relicId)

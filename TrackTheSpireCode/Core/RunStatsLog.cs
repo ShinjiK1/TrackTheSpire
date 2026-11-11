@@ -250,13 +250,21 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             }
         }
 
-        private static string StatsDir =>
-            Path.Combine(ProjectSettings.GlobalizePath(UserDataPathProvider.GetProfileScopedPath(SaveManager.Instance.CurrentProfileId, UserDataPathProvider.SavesDir)), MainFile.ModId);
+        // The current save profile's saves folder, which holds the game's history/ folder of .run files.
+        // Only valid after the game has picked a save profile (SaveManager.InitProfileId)
+        public static string ProfileSavesDir =>
+            ProjectSettings.GlobalizePath(UserDataPathProvider.GetProfileScopedPath(SaveManager.Instance.CurrentProfileId, UserDataPathProvider.SavesDir));
+
+        // The current save profile's TrackTheSpire folder
+        public static string StatsDir => Path.Combine(ProfileSavesDir, MainFile.ModId);
 
         private static string CurrentRunPath(bool isMultiplayer) =>
             Path.Combine(StatsDir, isMultiplayer ? CurrentMultiplayerRunFileName : CurrentRunFileName);
 
         private static string HistoryPath(long startTime) => Path.Combine(StatsDir, HistoryDirName, $"{startTime}.stats.json");
+
+        // A finished run's stats, or null if none were saved for it (e.g. it was played without the mod)
+        public static RunStatsFile? ReadHistory(long startTime) => TryRead(HistoryPath(startTime));
 
         private static void Write(string path, RunStatsFile run)
         {
