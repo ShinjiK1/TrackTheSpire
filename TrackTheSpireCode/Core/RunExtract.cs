@@ -23,7 +23,7 @@ public static class RunExtract
     
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
-    private static Dictionary<String, (List<String> Options, List<int> Counts)> _events = new Dictionary<String, (List<String> Options, List<int> Counts)>();
+    private static Dictionary<String, (List<String> Options, List<int> Counts, List<double> PickRates)> _events = new Dictionary<String, (List<String> Options, List<int> Counts, List<double> PickRates)>();
     
     
     // method to test extracting data from run files
@@ -81,6 +81,7 @@ public static class RunExtract
         
         for (int i = 0; i < lines.Length; i += 1)
         {
+            
             if (lines[i].Contains("id") && lines[i].Contains("CARD"))
             {
                 int cardStart = lines[i].IndexOf("CARD");
@@ -221,7 +222,7 @@ public static class RunExtract
         
         foreach (EventModel eve in ModelDb.AllEvents)
         {
-                _events.Add(eve.Id.ToString(), ([], []));
+                _events.Add(eve.Id.ToString(), ([], [], []));
         }
     }
 
@@ -267,28 +268,34 @@ public static class RunExtract
     private static void InitialEventPickRates()
     {
 
-        foreach (KeyValuePair<String, (List<String>, List<int>)> kvp in _events)
+        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<double> PickRates)> kvp in _events)
         {
             string eventName = kvp.Key;
-            var options = kvp.Value.Item1;
-            var counts = kvp.Value.Item2;
             
             
             _events[eventName].Counts.Add(0);
 
-            for (int i = 0; i < options.Count; i++)
+            for (int i = 0; i < kvp.Value.Options.Count; i++)
             {
-                if (options[i].Contains("INITIAL"))
+                if (kvp.Value.Options[i].Contains("INITIAL"))
                 { 
                     _events[eventName].Counts[^1] += _events[eventName].Counts[i];
                 }
             }
  
         }
-        
-        
     }
-
+    
+    // Given an event return the option pickrates
+    public static double EventPickRate(string eventName, String choice)
+    {
+        int i = _events[eventName].Options.IndexOf(choice);
+        return (1.0 * _events[eventName].Counts[i])/_events[eventName].Counts[^1];
+    }
+    
+    
+    
+    
     // Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
     private static void PrintEventDictionary()
     {
@@ -297,11 +304,11 @@ public static class RunExtract
             "sts2_mod_test_events_dictionary.txt");
         File.WriteAllText(path, "");
         
-        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts)> kvp in _events)
+        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<double> PickRates)> kvp in _events)
         {
             for (int i = 0; i < kvp.Value.Options.Count; i += 1)
             {
-                File.AppendAllText(path, kvp.Value.Options[i] + " " + kvp.Value.Counts[i] + " " + kvp.Value.Counts[^1] + "\n");
+                File.AppendAllText(path, kvp.Value.Options[i] + " | " + kvp.Value.Counts[i] + " | " + kvp.Value.Counts[^1] + " | " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + "\n");
             }
         }
     }
