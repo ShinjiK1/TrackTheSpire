@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
 using TrackTheSpire.TrackTheSpireCode.Core;
+using System.Text.Json;
 
 namespace TrackTheSpire.TrackTheSpireCode;
 
@@ -41,7 +42,7 @@ public static class RunExtract
     public static void Extract()
     {
         string historyPath = Path.Combine(RunStatsLog.ProfileSavesDir, RunHistoryDirName);
-
+        
         if (Directory.Exists(historyPath))
         {
             string[] runFiles = Directory.GetFiles(historyPath, "*.run"); // store this profile's run files
@@ -54,12 +55,14 @@ public static class RunExtract
             }
         }
 
-        InitialEventPickRates();
+        
 
         //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
         Directory.CreateDirectory(RunStatsLog.StatsDir);
         CardStatsFile();
         RelicStatsFile();
+        
+        InitialEventPickRates();
         PrintEventDictionary();
         CardStatsTester();
     }
@@ -80,62 +83,70 @@ public static class RunExtract
         }
         
     }
+    
+// Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked
+private static void CardStats(string path)
+{
+    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
-    // Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked
-    private static void CardStats(string path)
+    JsonElement root = document.RootElement;
+    
+    bool won = root.GetProperty("win").GetBoolean();
+    
+    JsonElement history = root.GetProperty("map_point_history");
+
+    foreach (JsonElement act in history.EnumerateArray())
     {
-        string[] lines = File.ReadAllLines(path);
-        string currentCard;
-        
-        for (int i = 0; i < lines.Length; i += 1)
+        foreach (JsonElement mapPoint in act.EnumerateArray())
         {
-            
-            if (lines[i].Contains("shop"))
+            if (mapPoint.GetProperty("map_point_type").GetString() == "shop")
             {
-                while (i < lines.Length && !lines[i].Contains("room_type"))
-                {
-                    i++;
-                }
+                continue;
             }
             
-            if (lines[i].Contains("id") && lines[i].Contains("CARD"))
+            JsonElement playerStats = mapPoint.GetProperty("player_stats");
+
+            foreach (JsonElement player in playerStats.EnumerateArray())
             {
-                int cardStart = lines[i].IndexOf("CARD");
-                currentCard = lines[i].Substring(cardStart, lines[i].Length - cardStart - 1);
+                if (!player.TryGetProperty("card_choices", out JsonElement cardChoices))
+                {
+                    continue;
+                }
                 
-
-                if (_cards.ContainsKey(currentCard))
-                { 
-                    _cards[currentCard].Offered++;
-
-                    while (i < lines.Length && !lines[i].Contains("was_picked"))
-                    {
-                        i++;
-                    }
-
-                    if (i >= lines.Length)
-                    {
-                        break;
-                    }
+                foreach (JsonElement choice in cardChoices.EnumerateArray())
+                {
+                    string? cardId = choice
+                        .GetProperty("card")
+                        .GetProperty("id")
+                        .GetString();
                     
-                    if (lines[i].Contains("true"))
+                    if (_cards.ContainsKey(cardId))
                     {
-                        _cards[currentCard].Picked++;
-
-                        if (lines[^2].Contains("true"))
-                        {
-                            _cards[currentCard].Wins++;
-                        }
-                        else
-                        {
-                            _cards[currentCard].Losses++;
-                        }
+                        _cards[cardId].Offered++;
                         
+                        bool wasPicked = choice
+                            .GetProperty("was_picked")
+                            .GetBoolean();
+
+                        if (wasPicked)
+                        {
+                            _cards[cardId].Picked++;
+
+                            if (won)
+                            {
+                                _cards[cardId].Wins++;
+                            }
+                            else
+                            {
+                                _cards[cardId].Losses++;
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
     
     // Test file that lists every card name and their associated stats
     private static void CardStatsFile()
@@ -367,7 +378,7 @@ public static class RunExtract
         {
             for (int i = 0; i < kvp.Value.Options.Count; i += 1)
             {
-                File.AppendAllText(path, kvp.Value.Options[i] + " | " + kvp.Value.Counts[i] + " | " + kvp.Value.Counts[^1] + " | " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
+                File.AppendAllText(path, kvp.Value.Options[i] + " | Pickrate: " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
                                          kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
                 
             }
