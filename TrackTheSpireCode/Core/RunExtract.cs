@@ -1,9 +1,8 @@
-using Godot;
-using MegaCrit.Sts2.Core.Entities.Cards;
+﻿using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
-using Environment = System.Environment;
+using TrackTheSpire.TrackTheSpireCode.Core;
 
 namespace TrackTheSpire.TrackTheSpireCode;
 
@@ -20,46 +19,54 @@ public class Stats
 
 public static class RunExtract
 {
-    
+    // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
+    private const string RunHistoryDirName = "history";
+
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
-    private static Dictionary<String, (List<String> Options, List<int> Counts)> _events = new Dictionary<String, (List<String> Options, List<int> Counts)>();
+    private static Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)> _events = new Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)>();
     
-    private static string path3 = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-        "sts2_mod_test_events2.txt");
- 
     
-    // method to test extracting data from run files
+    // Clears every stat, so they can be rebuilt from a different save profile's runs
+    public static void Reset()
+    {
+        _cards.Clear();
+        _relics.Clear();
+        _events.Clear();
+    }
+
+    // Parses every finished run in the current save profile's run history, then writes the test output files into that
+    // profile's TrackTheSpire folder (next to the relic stats history folder).
+    // Must run after the game picks a save profile and after Reset + the Populate methods (see InitializationPatch).
     public static void Extract()
     {
-        File.WriteAllText(path3, ""); // TEST LINE REMOVE LATER
-        string userDataPath = Path.Combine(OS.GetUserDataDir(), "steam"); // provides path to game's user-data dir
-        string[] steamIdFolders = Directory.GetDirectories(userDataPath);
+        string historyPath = Path.Combine(RunStatsLog.ProfileSavesDir, RunHistoryDirName);
 
-        foreach (string steamIdFolder in steamIdFolders)
+        if (Directory.Exists(historyPath))
         {
-            string modPath = Path.Combine(steamIdFolder, "modded"); // dir for modded profile
-            
-            string[] runFiles = Directory.GetFiles(modPath, "*.run",  
-                SearchOption.AllDirectories); // store all run files
-            
-            foreach (string runFile in runFiles) // store path of each runfile into test file
+            string[] runFiles = Directory.GetFiles(historyPath, "*.run"); // store this profile's run files
+
+            foreach (string runFile in runFiles)
             {
                 CardStats(runFile);
                 RelicStats(runFile);
                 EventStats(runFile);
             }
-            
-            CardStats();
-            RelicStats();
-            InitialEventPickRates();
-            PrintEventDictionary();
-            
-            CardStatsTester();
         }
+
+        InitialEventPickRates();
+
+        //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
+        Directory.CreateDirectory(RunStatsLog.StatsDir);
+        CardStatsFile();
+        RelicStatsFile();
+        PrintEventDictionary();
+        CardStatsTester();
     }
 
+    private static string StatsFilePath(string fileName) => Path.Combine(RunStatsLog.StatsDir, fileName);
+
+    // Fills up card dictionary with every non-starter/curse cards
     public static void CardPopulate()
     {
         
@@ -68,12 +75,13 @@ public static class RunExtract
             if (card.Rarity == CardRarity.Common || card.Rarity == CardRarity.Uncommon ||
                 card.Rarity == CardRarity.Rare)
             {
-                _cards.Add(card.Id.ToString(), new Stats{Offered = 0, Picked = 0});
+                _cards.Add(card.Id.ToString(), new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0});
             }
         }
         
     }
 
+    // Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked
     private static void CardStats(string path)
     {
         string[] lines = File.ReadAllLines(path);
@@ -110,11 +118,10 @@ public static class RunExtract
         }
     }
     
-    private static void CardStats()
+    // Test file that lists every card name and their associated stats
+    private static void CardStatsFile()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_cards_picked.txt");
+        string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
         File.WriteAllText(path, "");
         
         foreach (KeyValuePair<String, Stats> kvp in _cards)
@@ -123,22 +130,35 @@ public static class RunExtract
         }
     }
     
+    // Given a card return its pickrate
     public static double CardPickRate(CardModel card)
     {
         return (1.0 * _cards[card.Id.ToString()].Picked)/_cards[card.Id.ToString()].Offered;
     }
 
+    // Given a card return its winrate
     public static double CardWinRate(CardModel card)
     {
         return (1.0 * _cards[card.Id.ToString()].Wins)/(_cards[card.Id.ToString()].Wins + _cards[card.Id.ToString()].Losses);
     }
-    
-    
+
+    // Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
+    public static string GetFormattedCardStats(CardModel card)
+    {
+        // Cards with no data show N/A: CardPopulate skips starters, curses, etc. and the rates are NaN with no samples
+        Stats stats = _cards.GetValueOrDefault(card.Id.ToString()) ?? new Stats();
+        int pickedRuns = stats.Wins + stats.Losses;
+        string pickRate = stats.Offered > 0 ? $"{CardPickRate(card) * 100:F0}%" : "N/A";
+        string winRate = pickedRuns > 0 ? $"{CardWinRate(card) * 100:F0}%" : "N/A";
+
+        return $"Pick rate: [blue]{pickRate}[/blue] ({stats.Picked}/{stats.Offered})\n" +
+               $"Win rate: [blue]{winRate}[/blue] ({stats.Wins}/{pickedRuns})";
+    }
+
+    // Test file that lists every card and their associated pick and winrates
     public static void CardStatsTester()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_cards_stats.txt");
+        string path = StatsFilePath("sts2_mod_test_cards_stats.txt"); // test file
         File.WriteAllText(path, "");
         foreach (CardModel card in ModelDb.AllCards)
         {
@@ -152,25 +172,18 @@ public static class RunExtract
         }
     }
     
-
+    // Fills up card dictionary with every relic
     public static void RelicPopulate()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_relics.txt");
-        File.WriteAllText(path, "");
-
         foreach (RelicModel relic in ModelDb.AllRelics)
         {
             _relics.Add(relic.Id.ToString(), new Stats{Offered = 0, Picked = 0});
         }
         
-        foreach (KeyValuePair<String, Stats> kvp in _relics)
-        {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + "\n");
-        }
     }
 
+    // Parses through individual run file and updates relic dictionary if a relic is offered
+    // remaining relic stat implementation not complete yet
     private static void RelicStats(string path)
     {
         
@@ -192,11 +205,10 @@ public static class RunExtract
         }
     }
 
-    private static void RelicStats()
+    // Test file that lists every relic and how many times it was offered
+    private static void RelicStatsFile()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_relics_picked.txt");
+        string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
         File.WriteAllText(path, "");
         
         foreach (KeyValuePair<String, Stats> kvp in _relics)
@@ -205,26 +217,19 @@ public static class RunExtract
         }
     }
     
-
+    // Fills up event dictionary with every event
     public static void EventPopulate()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_events.txt");
-        File.WriteAllText(path, "");
         
         foreach (EventModel eve in ModelDb.AllEvents)
         {
-                _events.Add(eve.Id.ToString(), ([], []));
-        }
-
-        foreach (KeyValuePair<String, (List<String>, List<int>)> kvp in _events)
-        {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value + "\n");
+                _events.Add(eve.Id.ToString(), ([], [], []));
         }
     }
 
-
+    // Parse through individual run file and tracks event choices
+    // if the event choice is not in the dictionary it's added
+    // if it is, it's stats are updated
     private static void EventStats(string path)
     {
         string[] lines = File.ReadAllLines(path);
@@ -246,13 +251,18 @@ public static class RunExtract
                     {
                         _events[eventChoice].Options.Add(lines[i]);
                         _events[eventChoice].Counts.Add(1);
+                        _events[eventChoice].Wins.Add(0);
+                        optionIndex = _events[eventChoice].Options.IndexOf(lines[i]);
                     }
                     else
                     { 
                         _events[eventChoice].Counts[optionIndex]++;
                     }
-       
-                    File.AppendAllText(path3, eventChoice + "\n");
+                    
+                    if (lines[^2].Contains("true")){
+                        _events[eventChoice].Wins[optionIndex]++;
+                    }
+                    
                 }
                 
             }
@@ -260,11 +270,12 @@ public static class RunExtract
     }
     
     
-
+    // Tracks the event choices for the initial options
+    // * event stat implementation not complete, need to handle further decisions *
     private static void InitialEventPickRates()
     {
 
-        foreach (KeyValuePair<String, (List<String>, List<int>)> kvp in _events)
+        foreach (KeyValuePair<String, (List<String>, List<int>, List<int>)> kvp in _events)
         {
             string eventName = kvp.Key;
             var options = kvp.Value.Item1;
@@ -285,20 +296,63 @@ public static class RunExtract
         
         
     }
+    
+    // Given an event return the option pickrates
+    public static double EventPickRate(string eventName, String choice)
+    {
 
+        if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
+        {
+            return ColossalFlowerPickRate(eventName, choice);
+        }
+        
+        
+        int i = _events[eventName].Options.IndexOf(choice);
+        return (1.0 * _events[eventName].Counts[i])/_events[eventName].Counts[^1];
+    }
+
+    private static double ColossalFlowerPickRate(string eventName, String choice)
+    {
+        int total = 0;
+
+        for (int i = 0; i < _events[eventName].Options.Count; i++)
+        {
+            if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_1") && choice.Contains("pages.REACH_DEEPER_1"))
+            {
+                total += _events[eventName].Counts[i];
+            }
+            if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_2") && choice.Contains("pages.REACH_DEEPER_2"))
+            {
+                total += _events[eventName].Counts[i];
+            }
+        }
+        
+        int e = _events[eventName].Options.IndexOf(choice);
+        return (1.0 * _events[eventName].Counts[e]) / total;
+    }
+
+    public static double EventWinRate(string eventName, String choice)
+    {
+        int i = _events[eventName].Options.IndexOf(choice);
+        return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[^1];
+    }
+    
+
+    // Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
     private static void PrintEventDictionary()
     {
-        string path = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.Desktop), // test file
-            "sts2_mod_test_events3.txt");
+        string path = StatsFilePath("sts2_mod_test_events_dictionary.txt"); // test file
         File.WriteAllText(path, "");
         
-        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts)> kvp in _events)
+        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<int> Wins)> kvp in _events)
         {
             for (int i = 0; i < kvp.Value.Options.Count; i += 1)
             {
-                File.AppendAllText(path, kvp.Value.Options[i] + " " + kvp.Value.Counts[i] + " " + kvp.Value.Counts[^1] + "\n");
+                File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Options[i] + " | " + kvp.Value.Counts[i] + " | " + kvp.Value.Counts[^1] + " | " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
+                                         kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
+                
             }
+            File.AppendAllText(path, "\n");
         }
     }
     

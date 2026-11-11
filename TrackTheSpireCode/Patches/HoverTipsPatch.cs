@@ -1,4 +1,4 @@
-﻿using Godot;
+﻿﻿using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Merchant;
 using MegaCrit.Sts2.Core.Helpers;
@@ -9,10 +9,7 @@ using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Nodes.Cards.Holders;
 using MegaCrit.Sts2.Core.Nodes.HoverTips;
 using MegaCrit.Sts2.Core.Nodes.Screens;
-<<<<<<< HEAD
-=======
 using MegaCrit.Sts2.Core.Nodes.Screens.RelicCollection;
->>>>>>> 5da0d786e143fa738bea5c74d1836c24362a0d8e
 using MegaCrit.Sts2.Core.Nodes.Screens.Shops;
 using TrackTheSpire.TrackTheSpireCode.Core;
 
@@ -23,15 +20,12 @@ public static class  RelicHoverTipsPatch
 {
     public static void Postfix(RelicModel __instance, ref IEnumerable<IHoverTip> __result)
     {
-<<<<<<< HEAD
-=======
         // The relic collection isn't tied to any run, so it doesn't get a stats tip
         if (RelicCollectionHoverPatch.IsShowingHoverTip)
         {
             return;
         }
 
->>>>>>> 5da0d786e143fa738bea5c74d1836c24362a0d8e
         MainFile.Logger.Info("Running patch for, " + __instance.Title);
 
         string tableName = "static_hover_tips";
@@ -49,8 +43,6 @@ public static class  RelicHoverTipsPatch
     }
 }
 
-<<<<<<< HEAD
-=======
 // Marks while a relic collection entry is building its tip, since RelicModel.HoverTips can't tell where it's shown.
 // OnFocus reads relic.HoverTips synchronously; it's protected, so it's named by string.
 [HarmonyPatch(typeof(NRelicCollectionEntry), "OnFocus")]
@@ -70,7 +62,6 @@ public static class RelicCollectionHoverPatch
     }
 }
 
->>>>>>> 5da0d786e143fa738bea5c74d1836c24362a0d8e
 // Patches the tip display rather than CardModel.HoverTips, since only the display knows what's being hovered
 [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow), typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment))]
 public static class CardHoverTipsPatch

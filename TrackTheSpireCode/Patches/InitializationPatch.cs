@@ -1,12 +1,6 @@
-<<<<<<< HEAD
-﻿using HarmonyLib;
-using MegaCrit.Sts2.Core.Helpers;
-using TrackTheSpire.TrackTheSpireCode.Core;
-=======
-﻿using System.Reflection;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Saves;
->>>>>>> 5da0d786e143fa738bea5c74d1836c24362a0d8e
 
 namespace TrackTheSpire.TrackTheSpireCode.Patches;
 
