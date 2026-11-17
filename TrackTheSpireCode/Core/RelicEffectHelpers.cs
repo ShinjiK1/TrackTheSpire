@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Reflection;
+using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Context;
@@ -42,6 +43,12 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             {
                 return 0;
             }
+            return CardsThatCouldBeDrawn(player, count);
+        }
+
+        // How many of count cards there are to draw and room for right now, ignoring effects that prevent drawing
+        public static int CardsThatCouldBeDrawn(Player player, int count)
+        {
             //Can't draw more cards than there are in the draw and discard piles, or more than there is room for in the hand
             int cardsLeftToDraw = PileType.Draw.GetPile(player).Cards.Count + PileType.Discard.GetPile(player).Cards.Count;
             int roomInHand = CardPile.MaxCardsInHand - PileType.Hand.GetPile(player).Cards.Count;
@@ -144,6 +151,36 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
                 }
             }
             return results;
+        }
+
+        // The game gives the player their energy for the turn once per turn, in CombatManager.SetupPlayerTurn: it sets their energy to
+        // their max energy (ResetEnergy), or adds their max energy on top of their unspent energy if they have IceCream (AddMaxEnergyToCurrent).
+        // Relics that raise max energy are tracked there rather than in ModifyMaxEnergy, which runs every time MaxEnergy is read.
+        public static IEnumerable<MethodBase> TurnStartEnergyMethods()
+        {
+            yield return AccessTools.Method(typeof(PlayerCombatState), nameof(PlayerCombatState.ResetEnergy));
+            yield return AccessTools.Method(typeof(PlayerCombatState), nameof(PlayerCombatState.AddMaxEnergyToCurrent));
+        }
+
+        // The whole Prefix of a max energy relic patch on TurnStartEnergyMethods: if the local player whose turn is starting has a relic
+        // of type T, adds the energy it adds to their max energy this turn to its run and combat stats (index 0 of each).
+        // Max energy is set rather than gained, so effects that stop energy gain (e.g. No Energy Gain) don't stop it.
+        public static void TrackMaxEnergyRelic<T>(Player player) where T : RelicModel
+        {
+            T? relic = player.GetRelic<T>();
+            if (relic == null || relic.Owner.NetId != LocalContext.NetId)
+            {
+                return;
+            }
+            //These relics add a flat amount (or nothing, e.g. PaelsFlesh before turn 3), so asking the relic itself what it adds to 0
+            //gives exactly what it adds this turn, with the same conditions it uses
+            int energy = (int)relic.ModifyMaxEnergy(player, 0m);
+            if (energy <= 0)
+            {
+                return;
+            }
+            RelicStatsCache.UpdateRunStats(relic.Id.Entry, new List<int> { energy });
+            RelicStatsCache.UpdateCombatStats(relic.Id.Entry, new List<int> { energy });
         }
     }
 }
