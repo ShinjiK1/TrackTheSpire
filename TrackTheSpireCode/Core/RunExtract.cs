@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
 using TrackTheSpire.TrackTheSpireCode.Core;
 using System.Text.Json;
+using Godot;
 
 
 namespace TrackTheSpire.TrackTheSpireCode;
@@ -55,7 +56,6 @@ public static class RunExtract
                 EventStats(runFile);
             }
         }
-
         
 
         //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
@@ -92,7 +92,7 @@ private static void CardStats(string path)
 
     JsonElement root = document.RootElement;
     
-    if (!IsSinglePlayerRun(path))
+    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
     {
         return;
     }
@@ -272,10 +272,11 @@ private static void EventStats(string path)
 
     JsonElement root = document.RootElement;
     
-    if (!IsSinglePlayerRun(path))
+    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
     {
         return;
     }
+
     
     bool won = root.GetProperty("win").GetBoolean();
     
@@ -448,15 +449,29 @@ private static void EventStats(string path)
         }
     }
     
-    // check whether the run is singleplayer
-    private static bool IsSinglePlayerRun(string path)
+    
+    private static bool IsSinglePlayerRun(JsonElement root)
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-
-        JsonElement players = document.RootElement.GetProperty("players");
-
-        return players.GetArrayLength() == 1;
+        return root.GetProperty("players").GetArrayLength() == 1;
     }
+
+    private static bool IsStandard(JsonElement root)
+    {
+        return root.GetProperty("game_mode").GetString() == "standard";
+    }
+
+    private static bool IsCustom(JsonElement root)
+    {
+        if (!root.TryGetProperty("is_custom_game", out JsonElement custom))
+        {
+            return false;
+        }
+        
+        
+        return root.GetProperty("is_custom_game").GetBoolean();
+    }
+
     
 
+    
 }
