@@ -5,6 +5,7 @@ using MegaCrit.Sts2.Core.Extensions;
 using TrackTheSpire.TrackTheSpireCode.Core;
 using System.Text.Json;
 
+
 namespace TrackTheSpire.TrackTheSpireCode;
 
 
@@ -90,6 +91,11 @@ private static void CardStats(string path)
     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
     JsonElement root = document.RootElement;
+    
+    if (!IsSinglePlayerRun(path))
+    {
+        return;
+    }
     
     bool won = root.GetProperty("win").GetBoolean();
     
@@ -257,47 +263,103 @@ private static void CardStats(string path)
         }
     }
 
-    // Parse through individual run file and tracks event choices
-    // if the event choice is not in the dictionary it's added
-    // if it is, it's stats are updated
-    private static void EventStats(string path)
+// Parse through individual run file and tracks event choices
+// if the event choice is not in the dictionary it's added
+// if it is, it's stats are updated
+private static void EventStats(string path)
+{
+    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+
+    JsonElement root = document.RootElement;
+    
+    if (!IsSinglePlayerRun(path))
     {
-        string[] lines = File.ReadAllLines(path);
-        
-
-        for (int i = 0; i < lines.Length - 1; i+=1)
+        return;
+    }
+    
+    bool won = root.GetProperty("win").GetBoolean();
+    
+    JsonElement history = root.GetProperty("map_point_history");
+    
+    
+    foreach (JsonElement act in history.EnumerateArray())
+    {
+        foreach (JsonElement mapPoint in act.EnumerateArray())
         {
-            string eventConfirm = lines[i + 1];
-            if (lines[i].Contains("key") && eventConfirm.Contains("events"))
+            if (!mapPoint.TryGetProperty("player_stats", out JsonElement playerStats))
             {
-                int period = lines[i].IndexOf(".");
-                int colon = lines[i].IndexOf(":");
-                string eventChoice = "EVENT." + lines[i].Substring(colon + 3, period - (colon + 3));
-                if (_events.ContainsKey(eventChoice)){
-                    
-                    int optionIndex = _events[eventChoice].Options.IndexOf(lines[i]);
-
-                    if (optionIndex == -1)
-                    {
-                        _events[eventChoice].Options.Add(lines[i]);
-                        _events[eventChoice].Counts.Add(1);
-                        _events[eventChoice].Wins.Add(0);
-                        optionIndex = _events[eventChoice].Options.IndexOf(lines[i]);
-                    }
-                    else
-                    { 
-                        _events[eventChoice].Counts[optionIndex]++;
-                    }
-                    
-                    if (lines[^2].Contains("true")){
-                        _events[eventChoice].Wins[optionIndex]++;
-                    }
-                    
+                continue;
+            }
+            
+            foreach (JsonElement player in playerStats.EnumerateArray())
+            {
+                if (!player.TryGetProperty("event_choices", out JsonElement eventChoices))
+                {
+                    continue;
                 }
                 
+                foreach (JsonElement choice in eventChoices.EnumerateArray())
+                {
+                    if (!choice.TryGetProperty("title", out JsonElement title))
+                    {
+                        continue;
+                    }
+                    
+                    if (!title.TryGetProperty("table", out JsonElement table) ||
+                        table.GetString() != "events")
+                    {
+                        continue;
+                    }
+                    
+                    if (!title.TryGetProperty("key", out JsonElement keyElement))
+                    {
+                        continue;
+                    }
+
+                    string? option = keyElement.GetString();
+
+                    if (string.IsNullOrEmpty(option))
+                    {
+                        continue;
+                    }
+                    
+                    int period = option.IndexOf('.');
+
+                    if (period == -1)
+                    {
+                        continue;
+                    }
+
+                    string eventChoice = "EVENT." + option.Substring(0, period);
+                    
+                    if (_events.ContainsKey(eventChoice))
+                    {
+                        int optionIndex = _events[eventChoice].Options.IndexOf(option);
+                        
+                        if (optionIndex == -1)
+                        {
+                            _events[eventChoice].Options.Add(option);
+                            _events[eventChoice].Counts.Add(1);
+                            _events[eventChoice].Wins.Add(0);
+
+                            optionIndex = _events[eventChoice].Options.Count - 1;
+                        }
+                        else
+                        {
+                            _events[eventChoice].Counts[optionIndex]++;
+                        }
+                        
+                        if (won)
+                        {
+                            _events[eventChoice].Wins[optionIndex]++;
+                        }
+                    }
+                }
             }
         }
     }
+}
+
     
     
     // Tracks the event choices for the initial options
@@ -384,6 +446,16 @@ private static void CardStats(string path)
             }
             File.AppendAllText(path, "\n");
         }
+    }
+    
+    // check whether the run is singleplayer
+    private static bool IsSinglePlayerRun(string path)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+
+        JsonElement players = document.RootElement.GetProperty("players");
+
+        return players.GetArrayLength() == 1;
     }
     
 
