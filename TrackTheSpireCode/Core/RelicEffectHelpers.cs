@@ -176,6 +176,27 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             RelicDealingAmountDamage = previousMark;
         }
 
+        // Some relics (Ocarina, OrangeDough, BigHat, PowerCell, BurningSticks) add cards to their owner's hand with one CardPileCmd call, made before their
+        // first await. Their patches mark the relic while its hook runs (MarkAddingCards in a Prefix, UnmarkAddingCards in the Postfix),
+        // and RelicCardAddPatch claims the mark on that call and counts the cards once they've been added.
+        public static RelicModel? RelicAddingCards;
+
+        // Marks the local player's relic as adding cards, storing the previous mark so UnmarkAddingCards can restore it
+        public static void MarkAddingCards(RelicModel relic, out RelicModel? previousMark)
+        {
+            previousMark = RelicAddingCards;
+            if (relic.Owner.NetId != LocalContext.NetId)
+            {
+                return;
+            }
+            RelicAddingCards = relic;
+        }
+
+        public static void UnmarkAddingCards(RelicModel? previousMark)
+        {
+            RelicAddingCards = previousMark;
+        }
+
         // The game gives the player their energy for the turn once per turn, in CombatManager.SetupPlayerTurn: it sets their energy to
         // their max energy (ResetEnergy), or adds their max energy on top of their unspent energy if they have IceCream (AddMaxEnergyToCurrent).
         // Relics that raise max energy are tracked there rather than in ModifyMaxEnergy, which runs every time MaxEnergy is read.
