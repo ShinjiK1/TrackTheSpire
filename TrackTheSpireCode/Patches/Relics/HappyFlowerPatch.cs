@@ -1,31 +1,27 @@
 ﻿using System.Collections.Generic;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Context;
-using MegaCrit.Sts2.Core.Entities.Creatures;
-using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models.Relics;
 using TrackTheSpire.TrackTheSpireCode.Core;
 
-[HarmonyPatch(typeof(HappyFlower), nameof(HappyFlower.AfterSideTurnStart))]
+[HarmonyPatch(typeof(HappyFlower), nameof(HappyFlower.AfterPlayerTurnStartEarly))]
 public static class HappyFlowerPatch
 {
-    static void Postfix(HappyFlower __instance, IReadOnlyList<Creature> participants)
+    static void Prefix(HappyFlower __instance, Player player, bool ____grantEnergyThisTurn, out bool __state)
     {
-        if (!participants.Contains(__instance.Owner.Creature))
+        //Sets __state to whether HappyFlower will give energy this turn.
+        //HappyFlower decides this in BeforeSideTurnStart (TurnsSeen loops back to 0) and clears the flag before gaining the energy, so check it here.
+        __state = player == __instance.Owner && ____grantEnergyThisTurn && RelicEffectHelpers.CanGainEnergy(__instance.Owner);
+    }
+
+    static void Postfix(HappyFlower __instance, bool __state)
+    {
+        if (!__state)
         {
             return;
         }
         if (__instance.Owner.NetId != LocalContext.NetId)
-        {
-            return;
-        }
-        //HappyFlower's TurnsSeen counter is updated before the energy is gained, and it only gives energy on the turn where it loops back to 0
-        if (__instance.TurnsSeen != 0)
-        {
-            return;
-        }
-        // No Energy Gain power prevents energy gain, so if the player has it we do not update the energy gained stats
-        if (__instance.Owner.Creature.HasPower<NoEnergyGainPower>())
         {
             return;
         }

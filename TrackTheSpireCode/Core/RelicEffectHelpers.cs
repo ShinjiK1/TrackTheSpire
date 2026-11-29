@@ -153,6 +153,29 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             return results;
         }
 
+        // Some relics (LostWisp, MrStruggles, ObsidianVice) pass their damage to CreatureCmd.Damage as a plain number instead of their
+        // DamageVar, so their damage can't be told apart by the DamageVar. Their patches mark the relic while its hook runs
+        // (MarkDealingDamage in a Prefix, UnmarkDealingDamage in the Postfix), and RelicAmountDamagePatch claims the mark on the
+        // CreatureCmd.Damage call its owner makes. The relics make that call before their first await, so it happens while marked.
+        // (CharonsAshes works the same way with its own mark, see CharonsAshesPatch.)
+        public static RelicModel? RelicDealingAmountDamage;
+
+        // Marks the local player's relic as dealing damage, storing the previous mark so UnmarkDealingDamage can restore it
+        public static void MarkDealingDamage(RelicModel relic, out RelicModel? previousMark)
+        {
+            previousMark = RelicDealingAmountDamage;
+            if (relic.Owner.NetId != LocalContext.NetId)
+            {
+                return;
+            }
+            RelicDealingAmountDamage = relic;
+        }
+
+        public static void UnmarkDealingDamage(RelicModel? previousMark)
+        {
+            RelicDealingAmountDamage = previousMark;
+        }
+
         // The game gives the player their energy for the turn once per turn, in CombatManager.SetupPlayerTurn: it sets their energy to
         // their max energy (ResetEnergy), or adds their max energy on top of their unspent energy if they have IceCream (AddMaxEnergyToCurrent).
         // Relics that raise max energy are tracked there rather than in ModifyMaxEnergy, which runs every time MaxEnergy is read.
