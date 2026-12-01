@@ -28,7 +28,7 @@ public static class RunExtract
     private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
     private static Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)> _events = new Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)>();
-    
+    private static Dictionary<String, Stats> _ancientChoices = new Dictionary<String, Stats>();
     
     // Clears every stat, so they can be rebuilt from a different save profile's runs
     public static void Reset()
@@ -54,6 +54,7 @@ public static class RunExtract
                 CardStats(runFile);
                 RelicStats(runFile);
                 EventStats(runFile);
+                AncientStats(runFile);
             }
         }
         
@@ -62,6 +63,8 @@ public static class RunExtract
         Directory.CreateDirectory(RunStatsLog.StatsDir);
         CardStatsFile();
         RelicStatsFile();
+        
+        PrintAncientDictionary();
         
         InitialEventPickRates();
         PrintEventDictionary();
@@ -448,6 +451,91 @@ private static void EventStats(string path)
             File.AppendAllText(path, "\n");
         }
     }
+    
+    
+private static void AncientStats(string path)
+{
+    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+
+    JsonElement root = document.RootElement;
+
+    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    {
+        return;
+    }
+
+    bool won = root.GetProperty("win").GetBoolean();
+
+    JsonElement history = root.GetProperty("map_point_history");
+
+    foreach (JsonElement act in history.EnumerateArray())
+    {
+        foreach (JsonElement mapPoint in act.EnumerateArray())
+        {
+            // Only look at ancient map points
+            if (mapPoint.GetProperty("map_point_type").GetString() != "ancient")
+            {
+                continue;
+            }
+
+            JsonElement playerStats = mapPoint.GetProperty("player_stats");
+
+            foreach (JsonElement player in playerStats.EnumerateArray())
+            {
+                if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
+                {
+                    continue;
+                }
+
+                foreach (JsonElement choice in ancientChoices.EnumerateArray())
+                {
+                    string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+
+                    if (choiceId == null)
+                    {
+                        continue;
+                    }
+
+                    if (!_ancientChoices.ContainsKey(choiceId))
+                    {
+                        _ancientChoices.Add(choiceId, new Stats());
+                    }
+
+                    _ancientChoices[choiceId].Offered++;
+
+                    bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
+
+                    if (wasChosen)
+                    {
+                        _ancientChoices[choiceId].Picked++;
+
+                        if (won)
+                        {
+                            _ancientChoices[choiceId].Wins++;
+                        }
+                        else
+                        {
+                            _ancientChoices[choiceId].Losses++;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
+private static void PrintAncientDictionary()
+{
+    string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
+    File.WriteAllText(path, "");
+        
+    foreach (KeyValuePair<String, Stats> kvp in _ancientChoices)
+    {
+        File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + "\n");
+    }
+}
     
     
     private static bool IsSinglePlayerRun(JsonElement root)
