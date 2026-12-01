@@ -21,6 +21,11 @@ public static class BreadEnergyGainPatch
         {
             return;
         }
+        //Every machine runs every player's turn setup in multiplayer, so a teammate's Bread also gets here
+        if (__instance.Owner.NetId != LocalContext.NetId)
+        {
+            return;
+        }
         PlayerCombatState? playerCombatState = __instance.Owner.PlayerCombatState;
         if (playerCombatState == null)
         {
@@ -38,7 +43,7 @@ public static class BreadEnergyGainPatch
 [HarmonyPatch(typeof(Bread), nameof(Bread.AfterSideTurnStart))]
 public static class BreadEnergyLossPatch
 {
-    static void Postfix(Bread __instance, CombatSide side, IReadOnlyList<Creature> participants, CombatState combatState)
+    static void Postfix(Bread __instance, CombatSide side, IReadOnlyList<Creature> participants)
     {
         if (!participants.Contains(__instance.Owner.Creature))
         {
@@ -52,7 +57,9 @@ public static class BreadEnergyLossPatch
         {
             return;
         }
-        if (combatState != null && combatState.RoundNumber == 1)
+        //Same condition as Bread.AfterSideTurnStart: the player's own turn number, not the round number
+        //(they differ when the player takes an extra turn)
+        if (__instance.Owner.PlayerCombatState?.TurnNumber == 1)
         {
             //Factor in the lost energy on turn 1 into the total energy gain number.
             RelicStatsCache.UpdateRunStats(__instance.Id.Entry, new List<int> { __instance.DynamicVars["LoseEnergy"].IntValue, -1 * __instance.DynamicVars["LoseEnergy"].IntValue });

@@ -11,7 +11,7 @@ using TrackTheSpire.TrackTheSpireCode.Core;
 [HarmonyPatch(typeof(BagOfMarbles), nameof(BagOfMarbles.BeforeSideTurnStart))]
 public static class BagOfMarblesPatch
 {
-    static void Postfix(BagOfMarbles __instance, PlayerChoiceContext choiceContext, CombatSide side, ICombatState combatState)
+    static void Postfix(BagOfMarbles __instance, IReadOnlyList<Creature> participants, ICombatState combatState)
     {
         if (CombatManager.Instance == null || !CombatManager.Instance.IsInProgress)
         {
@@ -26,7 +26,9 @@ public static class BagOfMarblesPatch
         {
             return;
         }
-        if (side == __instance.Owner.Creature.Side && combatState.RoundNumber <= 1)
+        //Same condition as BagOfMarbles.BeforeSideTurnStart: the player's own turn number, not the round number
+        //(they differ when the player takes an extra turn)
+        if (participants.Contains(__instance.Owner.Creature) && __instance.Owner.PlayerCombatState?.TurnNumber <= 1)
         {
             RelicStatsCache.UpdateRunStats(__instance.Id.Entry, new List<int> { combatState.HittableEnemies.Count });
         }
