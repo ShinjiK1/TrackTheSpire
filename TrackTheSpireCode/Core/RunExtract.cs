@@ -223,28 +223,59 @@ private static void CardStats(string path)
 
     // Parses through individual run file and updates relic dictionary if a relic is offered
     // remaining relic stat implementation not complete yet
+
     private static void RelicStats(string path)
     {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+
+        JsonElement root = document.RootElement;
         
-        string[] lines = File.ReadAllLines(path);
-        string currentRelic;
-
-        for (int i = 0; i < lines.Length; i += 1)
+        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
         {
-            if (lines[i].Contains("id") && lines[i].Contains("RELIC"))
-            {
-                int relicStart = lines[i].IndexOf("RELIC");
-                currentRelic = lines[i].Substring(relicStart, lines[i].Length - relicStart - 1);
+            return;
+        }
 
-                if (_relics.ContainsKey(currentRelic))
+        bool won = root.GetProperty("win").GetBoolean();
+        
+        JsonElement players = root.GetProperty("players");
+
+        foreach (JsonElement player in players.EnumerateArray())
+        {
+            if (!player.TryGetProperty("relics", out JsonElement relics))
+            {
+                continue;
+            }
+
+            foreach (JsonElement relic in relics.EnumerateArray())
+            {
+                string? relicId = relic.GetProperty("id").GetString();
+
+                if (relicId == null)
                 {
-                    _relics[currentRelic].Offered++;
+                    continue;
+                }
+                
+                if (!_relics.ContainsKey(relicId))
+                {
+                    _relics.Add(relicId, new Stats());
+                }
+                
+                _relics[relicId].Picked++;
+
+                if (won)
+                {
+                    _relics[relicId].Wins++;
+                }
+                else
+                {
+                    _relics[relicId].Losses++;
                 }
             }
         }
     }
 
-    // Test file that lists every relic and how many times it was offered
+
+    // Test file that lists every relic 
     private static void RelicStatsFile()
     {
         string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
@@ -252,7 +283,7 @@ private static void CardStats(string path)
         
         foreach (KeyValuePair<String, Stats> kvp in _relics)
         {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + "\n");
+            File.AppendAllText(path, kvp.Key + " | Wins: " + kvp.Value.Wins + " | Losses: " + kvp.Value.Losses + "\n");
         }
     }
     
@@ -453,79 +484,77 @@ private static void EventStats(string path)
     }
     
     
-private static void AncientStats(string path)
-{
-    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-
-    JsonElement root = document.RootElement;
-
-    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    private static void AncientStats(string path)
     {
-        return;
-    }
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
-    bool won = root.GetProperty("win").GetBoolean();
+        JsonElement root = document.RootElement;
 
-    JsonElement history = root.GetProperty("map_point_history");
-
-    foreach (JsonElement act in history.EnumerateArray())
-    {
-        foreach (JsonElement mapPoint in act.EnumerateArray())
+        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
         {
-            // Only look at ancient map points
-            if (mapPoint.GetProperty("map_point_type").GetString() != "ancient")
-            {
-                continue;
-            }
+            return;
+        }
 
-            JsonElement playerStats = mapPoint.GetProperty("player_stats");
+        bool won = root.GetProperty("win").GetBoolean();
 
-            foreach (JsonElement player in playerStats.EnumerateArray())
+        JsonElement history = root.GetProperty("map_point_history");
+
+        foreach (JsonElement act in history.EnumerateArray())
+        {
+            foreach (JsonElement mapPoint in act.EnumerateArray())
             {
-                if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
+                if (mapPoint.GetProperty("map_point_type").GetString() != "ancient")
                 {
                     continue;
                 }
 
-                foreach (JsonElement choice in ancientChoices.EnumerateArray())
-                {
-                    string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+                JsonElement playerStats = mapPoint.GetProperty("player_stats");
 
-                    if (choiceId == null)
+                foreach (JsonElement player in playerStats.EnumerateArray())
+                {
+                    if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
                     {
                         continue;
                     }
 
-                    if (!_ancientChoices.ContainsKey(choiceId))
+                    foreach (JsonElement choice in ancientChoices.EnumerateArray())
                     {
-                        _ancientChoices.Add(choiceId, new Stats());
-                    }
+                        string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
 
-                    _ancientChoices[choiceId].Offered++;
-
-                    bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
-
-                    if (wasChosen)
-                    {
-                        _ancientChoices[choiceId].Picked++;
-
-                        if (won)
+                        if (choiceId == null)
                         {
-                            _ancientChoices[choiceId].Wins++;
+                            continue;
                         }
-                        else
+
+                        if (!_ancientChoices.ContainsKey(choiceId))
                         {
-                            _ancientChoices[choiceId].Losses++;
+                            _ancientChoices.Add(choiceId, new Stats());
+                        }
+
+                        _ancientChoices[choiceId].Offered++;
+
+                        bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
+
+                        if (wasChosen)
+                        {
+                            _ancientChoices[choiceId].Picked++;
+
+                            if (won)
+                            {
+                                _ancientChoices[choiceId].Wins++;
+                            }
+                            else
+                            {
+                                _ancientChoices[choiceId].Losses++;
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
 
-
-// Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
+    
 private static void PrintAncientDictionary()
 {
     string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
