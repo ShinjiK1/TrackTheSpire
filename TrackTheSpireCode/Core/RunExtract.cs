@@ -119,29 +119,43 @@ private static void CardStats(string path)
 
             foreach (JsonElement player in playerStats.EnumerateArray())
             {
-                if (!player.TryGetProperty("card_choices", out JsonElement cardChoices))
+                // Track cards already counted as offered at this map point
+                HashSet<string> offeredCards = new HashSet<string>();
+
+                // Count cards offered through card choices
+                if (player.TryGetProperty("card_choices", out JsonElement cardChoices))
                 {
-                    continue;
+                    foreach (JsonElement choice in cardChoices.EnumerateArray())
+                    {
+                        string? cardId = choice
+                            .GetProperty("card")
+                            .GetProperty("id")
+                            .GetString();
+
+                        if (cardId != null && _cards.TryGetValue(cardId, out Stats cardStats))
+                        {
+                            cardStats.Offered++;
+                            offeredCards.Add(cardId);
+                        }
+                    }
                 }
 
-                foreach (JsonElement choice in cardChoices.EnumerateArray())
+                // Count cards gained
+                if (player.TryGetProperty("cards_gained", out JsonElement cardsGained))
                 {
-                    string? cardId = choice
-                        .GetProperty("card")
-                        .GetProperty("id")
-                        .GetString();
-
-                    if (cardId != null && _cards.ContainsKey(cardId))
+                    foreach (JsonElement card in cardsGained.EnumerateArray())
                     {
-                        _cards[cardId].Offered++;
+                        string? cardId = card.GetProperty("id").GetString();
 
-                        bool wasPicked = choice
-                            .GetProperty("was_picked")
-                            .GetBoolean();
-
-                        if (wasPicked)
+                        if (cardId != null && _cards.TryGetValue(cardId, out Stats cardStats))
                         {
-                            _cards[cardId].Picked++;
+                            // Only increment Offered if it wasn't already counted
+                            if (offeredCards.Add(cardId))
+                            {
+                                cardStats.Offered++;
+                            }
+
+                            cardStats.Picked++;
                         }
                     }
                 }
@@ -599,9 +613,10 @@ private static void EventStats(string path)
             }
         }
     }
+    
 
     
-private static void PrintAncientDictionary()
+    private static void PrintAncientDictionary()
 {
     string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
     File.WriteAllText(path, "");
