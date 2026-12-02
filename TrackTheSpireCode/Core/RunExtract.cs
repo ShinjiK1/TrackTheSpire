@@ -36,6 +36,7 @@ public static class RunExtract
         _cards.Clear();
         _relics.Clear();
         _events.Clear();
+        _ancientChoices.Clear();
     }
 
     // Parses every finished run in the current save profile's run history, then writes the test output files into that
@@ -94,16 +95,17 @@ private static void CardStats(string path)
     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
     JsonElement root = document.RootElement;
-    
+
     if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
     {
         return;
     }
-    
+
     bool won = root.GetProperty("win").GetBoolean();
-    
+
     JsonElement history = root.GetProperty("map_point_history");
 
+    // Process card offers and picks
     foreach (JsonElement act in history.EnumerateArray())
     {
         foreach (JsonElement mapPoint in act.EnumerateArray())
@@ -112,7 +114,7 @@ private static void CardStats(string path)
             {
                 continue;
             }
-            
+
             JsonElement playerStats = mapPoint.GetProperty("player_stats");
 
             foreach (JsonElement player in playerStats.EnumerateArray())
@@ -121,18 +123,18 @@ private static void CardStats(string path)
                 {
                     continue;
                 }
-                
+
                 foreach (JsonElement choice in cardChoices.EnumerateArray())
                 {
                     string? cardId = choice
                         .GetProperty("card")
                         .GetProperty("id")
                         .GetString();
-                    
-                    if (_cards.ContainsKey(cardId))
+
+                    if (cardId != null && _cards.ContainsKey(cardId))
                     {
                         _cards[cardId].Offered++;
-                        
+
                         bool wasPicked = choice
                             .GetProperty("was_picked")
                             .GetBoolean();
@@ -140,17 +142,49 @@ private static void CardStats(string path)
                         if (wasPicked)
                         {
                             _cards[cardId].Picked++;
-
-                            if (won)
-                            {
-                                _cards[cardId].Wins++;
-                            }
-                            else
-                            {
-                                _cards[cardId].Losses++;
-                            }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // Process final deck for wins and losses
+    JsonElement players = root.GetProperty("players");
+
+    HashSet<string> cardsInDeck = new HashSet<string>();
+
+    foreach (JsonElement player in players.EnumerateArray())
+    {
+        if (!player.TryGetProperty("deck", out JsonElement deck))
+        {
+            continue;
+        }
+
+        foreach (JsonElement card in deck.EnumerateArray())
+        {
+            string? cardId = card.GetProperty("id").GetString();
+
+            if (cardId == null)
+            {
+                continue;
+            }
+
+            // Only count each card ID once per run
+            if (!cardsInDeck.Add(cardId))
+            {
+                continue;
+            }
+
+            if (_cards.TryGetValue(cardId, out Stats cardStats))
+            {
+                if (won)
+                {
+                    cardStats.Wins++;
+                }
+                else
+                {
+                    cardStats.Losses++;
                 }
             }
         }
@@ -273,6 +307,11 @@ private static void CardStats(string path)
             }
         }
     }
+    
+    public static double RelicWinRate(RelicModel relic)
+    {
+        return (1.0 * _relics[relic.Id.ToString()].Wins)/(_relics[relic.Id.ToString()].Wins + _relics[relic.Id.ToString()].Losses);
+    }
 
 
     // Test file that lists every relic 
@@ -281,9 +320,16 @@ private static void CardStats(string path)
         string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
         File.WriteAllText(path, "");
         
-        foreach (KeyValuePair<String, Stats> kvp in _relics)
+        foreach (RelicModel relic in ModelDb.AllRelics)
         {
-            File.AppendAllText(path, kvp.Key + " | Wins: " + kvp.Value.Wins + " | Losses: " + kvp.Value.Losses + "\n");
+            string relicName = (relic.Id.ToString());
+
+            if (_relics.ContainsKey(relicName))
+            { 
+                Stats relicStats = _relics[relicName];
+                File.AppendAllText(path, relicName + " | Wins: " + relicStats.Wins + " | Losses: " + relicStats.Losses + " | Winrate: " + RelicWinRate(relic) + "\n");
+            }
+            
         }
     }
     
