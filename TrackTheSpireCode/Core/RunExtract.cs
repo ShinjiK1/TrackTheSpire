@@ -1,4 +1,4 @@
-﻿using MegaCrit.Sts2.Core.Entities.Cards;
+﻿﻿using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.Extensions;
@@ -554,76 +554,94 @@ private static void CardStats(string path)
         }
     }
     
-    
-    private static void AncientStats(string path)
+    private static HashSet<string> _characterSpecificAncients = new HashSet<string>
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        "ARCHAIC_TOOTH",
+        "DUSTY_TOME",
+        "TOUCH_OF_OROBAS"
+    };
+    
+private static void AncientStats(string path)
+{
+    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
-        JsonElement root = document.RootElement;
+    JsonElement root = document.RootElement;
 
-        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    {
+        return;
+    }
+
+    bool won = root.GetProperty("win").GetBoolean();
+
+    JsonElement players = root.GetProperty("players");
+
+    string? character = players[0]
+        .GetProperty("character")
+        .GetString();
+
+    JsonElement history = root.GetProperty("map_point_history");
+
+    foreach (JsonElement act in history.EnumerateArray())
+    {
+        foreach (JsonElement mapPoint in act.EnumerateArray())
         {
-            return;
-        }
-
-        bool won = root.GetProperty("win").GetBoolean();
-
-        JsonElement history = root.GetProperty("map_point_history");
-
-        foreach (JsonElement act in history.EnumerateArray())
-        {
-            foreach (JsonElement mapPoint in act.EnumerateArray())
+            if (mapPoint.GetProperty("map_point_type").GetString() != "ancient")
             {
-                if (mapPoint.GetProperty("map_point_type").GetString() != "ancient")
+                continue;
+            }
+
+            JsonElement playerStats = mapPoint.GetProperty("player_stats");
+
+            foreach (JsonElement player in playerStats.EnumerateArray())
+            {
+                if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
                 {
                     continue;
                 }
 
-                JsonElement playerStats = mapPoint.GetProperty("player_stats");
-
-                foreach (JsonElement player in playerStats.EnumerateArray())
+                foreach (JsonElement choice in ancientChoices.EnumerateArray())
                 {
-                    if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
+                    string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+
+                    if (choiceId == null)
                     {
                         continue;
                     }
-
-                    foreach (JsonElement choice in ancientChoices.EnumerateArray())
+                    
+                    string dictionaryKey = _characterSpecificAncients.Any(choiceId.Contains) && character != null
+                        ? $"{choiceId}_{character}"
+                        : choiceId;
+                    
+                    if (!_ancientChoices.TryGetValue(dictionaryKey, out Stats stats))
                     {
-                        string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+                        stats = new Stats();
+                        _ancientChoices.Add(dictionaryKey, stats);
+                    }
 
-                        if (choiceId == null)
+                    stats.Offered++;
+
+                    bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
+
+                    if (wasChosen)
+                    {
+                        stats.Picked++;
+
+                        if (won)
                         {
-                            continue;
+                            stats.Wins++;
                         }
-
-                        if (!_ancientChoices.ContainsKey(choiceId))
+                        else
                         {
-                            _ancientChoices.Add(choiceId, new Stats());
-                        }
-
-                        _ancientChoices[choiceId].Offered++;
-
-                        bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
-
-                        if (wasChosen)
-                        {
-                            _ancientChoices[choiceId].Picked++;
-
-                            if (won)
-                            {
-                                _ancientChoices[choiceId].Wins++;
-                            }
-                            else
-                            {
-                                _ancientChoices[choiceId].Losses++;
-                            }
+                            stats.Losses++;
                         }
                     }
                 }
             }
         }
     }
+}
+    
     
 
     
