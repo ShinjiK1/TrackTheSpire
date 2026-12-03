@@ -25,7 +25,7 @@ public static class RunExtract
     // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
     private const string RunHistoryDirName = "history";
 
-    private static Dictionary<String, Stats> _cards = new Dictionary<String, Stats>();
+    private static Dictionary<String, (Stats Stats, CardRarity Rarity)> _cards = new Dictionary<String, (Stats Stats, CardRarity Rarity)>();
     private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
     private static Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)> _events = new Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)>();
     private static Dictionary<String, Stats> _ancientChoices = new Dictionary<String, Stats>();
@@ -80,11 +80,11 @@ public static class RunExtract
         
         foreach (CardModel card in ModelDb.AllCards)
         {
-            if (card.Rarity == CardRarity.Common || card.Rarity == CardRarity.Uncommon ||
-                card.Rarity == CardRarity.Rare)
-            {
-                _cards.Add(card.Id.ToString(), new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0});
-            }
+            // if (card.Rarity == CardRarity.Common || card.Rarity == CardRarity.Uncommon ||
+            //     card.Rarity == CardRarity.Rare)
+            // {
+                _cards.Add(card.Id.ToString(), (new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0}, card.Rarity));
+            // }
         }
         
     }
@@ -132,9 +132,9 @@ private static void CardStats(string path)
                             .GetProperty("id")
                             .GetString();
 
-                        if (cardId != null && _cards.TryGetValue(cardId, out Stats cardStats))
+                        if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
                         {
-                            cardStats.Offered++;
+                            cardData.Stats.Offered++;
                             offeredCards.Add(cardId);
                         }
                     }
@@ -147,15 +147,15 @@ private static void CardStats(string path)
                     {
                         string? cardId = card.GetProperty("id").GetString();
 
-                        if (cardId != null && _cards.TryGetValue(cardId, out Stats cardStats))
+                        if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
                         {
                             // Only increment Offered if it wasn't already counted
                             if (offeredCards.Add(cardId))
                             {
-                                cardStats.Offered++;
+                                cardData.Stats.Offered++;
                             }
 
-                            cardStats.Picked++;
+                            cardData.Stats.Picked++;
                         }
                     }
                 }
@@ -190,15 +190,15 @@ private static void CardStats(string path)
                 continue;
             }
 
-            if (_cards.TryGetValue(cardId, out Stats cardStats))
+            if (_cards.TryGetValue(cardId, out var cardData))
             {
                 if (won)
                 {
-                    cardStats.Wins++;
+                    cardData.Stats.Wins++;
                 }
                 else
                 {
-                    cardStats.Losses++;
+                    cardData.Stats.Losses++;
                 }
             }
         }
@@ -211,29 +211,40 @@ private static void CardStats(string path)
         string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
         File.WriteAllText(path, "");
         
-        foreach (KeyValuePair<String, Stats> kvp in _cards)
+        foreach (KeyValuePair<String, (Stats Stats, CardRarity Rarity)> kvp in _cards)
         {
-            File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + "\n");
+            File.AppendAllText(path, kvp.Key + " | Rarity: " + kvp.Value.Rarity + " | " + kvp.Value.Stats.Offered + " | " + kvp.Value.Stats.Picked + " | " + kvp.Value.Stats.Wins + " | " + kvp.Value.Stats.Losses + "\n");
         }
     }
     
     // Given a card return its pickrate
     public static double CardPickRate(CardModel card)
     {
-        return (1.0 * _cards[card.Id.ToString()].Picked)/_cards[card.Id.ToString()].Offered;
+        return (1.0 * _cards[card.Id.ToString()].Stats.Picked)/_cards[card.Id.ToString()].Stats.Offered;
     }
 
     // Given a card return its winrate
     public static double CardWinRate(CardModel card)
     {
-        return (1.0 * _cards[card.Id.ToString()].Wins)/(_cards[card.Id.ToString()].Wins + _cards[card.Id.ToString()].Losses);
+        // if (card.Rarity == CardRarity.Ancient)
+        // {
+        //     if (card.Id.ToString() == "CARD.MAUL")
+        //     {
+        //         if (_ancientChoices.ContainsKey("CLAWS.title"))
+        //         {
+        //             return 1.0 * _ancientChoices["CLAWS.title"].Wins / (_ancientChoices["CLAWS.title"].Wins + _ancientChoices["CLAWS.title"].Losses);
+        //         }
+        //     }
+        // }
+        
+        return (1.0 * _cards[card.Id.ToString()].Stats.Wins)/(_cards[card.Id.ToString()].Stats.Wins + _cards[card.Id.ToString()].Stats.Losses);
     }
 
     // Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
     public static string GetFormattedCardStats(CardModel card)
     {
         // Cards with no data show N/A: CardPopulate skips starters, curses, etc. and the rates are NaN with no samples
-        Stats stats = _cards.GetValueOrDefault(card.Id.ToString()) ?? new Stats();
+        Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats : new Stats();
         int pickedRuns = stats.Wins + stats.Losses;
         string pickRate = stats.Offered > 0 ? $"{CardPickRate(card) * 100:F0}%" : "N/A";
         string winRate = pickedRuns > 0 ? $"{CardWinRate(card) * 100:F0}%" : "N/A";
@@ -357,103 +368,103 @@ private static void CardStats(string path)
         }
     }
 
-// Parse through individual run file and tracks event choices
-// if the event choice is not in the dictionary it's added
-// if it is, it's stats are updated
-private static void EventStats(string path)
-{
-    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-
-    JsonElement root = document.RootElement;
-    
-    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    // Parse through individual run file and tracks event choices
+    // if the event choice is not in the dictionary it's added
+    // if it is, it's stats are updated
+    private static void EventStats(string path)
     {
-        return;
-    }
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
 
-    
-    bool won = root.GetProperty("win").GetBoolean();
-    
-    JsonElement history = root.GetProperty("map_point_history");
-    
-    
-    foreach (JsonElement act in history.EnumerateArray())
-    {
-        foreach (JsonElement mapPoint in act.EnumerateArray())
+        JsonElement root = document.RootElement;
+        
+        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
         {
-            if (!mapPoint.TryGetProperty("player_stats", out JsonElement playerStats))
+            return;
+        }
+
+        
+        bool won = root.GetProperty("win").GetBoolean();
+        
+        JsonElement history = root.GetProperty("map_point_history");
+        
+        
+        foreach (JsonElement act in history.EnumerateArray())
+        {
+            foreach (JsonElement mapPoint in act.EnumerateArray())
             {
-                continue;
-            }
-            
-            foreach (JsonElement player in playerStats.EnumerateArray())
-            {
-                if (!player.TryGetProperty("event_choices", out JsonElement eventChoices))
+                if (!mapPoint.TryGetProperty("player_stats", out JsonElement playerStats))
                 {
                     continue;
                 }
                 
-                foreach (JsonElement choice in eventChoices.EnumerateArray())
+                foreach (JsonElement player in playerStats.EnumerateArray())
                 {
-                    if (!choice.TryGetProperty("title", out JsonElement title))
+                    if (!player.TryGetProperty("event_choices", out JsonElement eventChoices))
                     {
                         continue;
                     }
                     
-                    if (!title.TryGetProperty("table", out JsonElement table) ||
-                        table.GetString() != "events")
+                    foreach (JsonElement choice in eventChoices.EnumerateArray())
                     {
-                        continue;
-                    }
-                    
-                    if (!title.TryGetProperty("key", out JsonElement keyElement))
-                    {
-                        continue;
-                    }
-
-                    string? option = keyElement.GetString();
-
-                    if (string.IsNullOrEmpty(option))
-                    {
-                        continue;
-                    }
-                    
-                    int period = option.IndexOf('.');
-
-                    if (period == -1)
-                    {
-                        continue;
-                    }
-
-                    string eventChoice = "EVENT." + option.Substring(0, period);
-                    
-                    if (_events.ContainsKey(eventChoice))
-                    {
-                        int optionIndex = _events[eventChoice].Options.IndexOf(option);
-                        
-                        if (optionIndex == -1)
+                        if (!choice.TryGetProperty("title", out JsonElement title))
                         {
-                            _events[eventChoice].Options.Add(option);
-                            _events[eventChoice].Counts.Add(1);
-                            _events[eventChoice].Wins.Add(0);
-
-                            optionIndex = _events[eventChoice].Options.Count - 1;
-                        }
-                        else
-                        {
-                            _events[eventChoice].Counts[optionIndex]++;
+                            continue;
                         }
                         
-                        if (won)
+                        if (!title.TryGetProperty("table", out JsonElement table) ||
+                            table.GetString() != "events")
                         {
-                            _events[eventChoice].Wins[optionIndex]++;
+                            continue;
+                        }
+                        
+                        if (!title.TryGetProperty("key", out JsonElement keyElement))
+                        {
+                            continue;
+                        }
+
+                        string? option = keyElement.GetString();
+
+                        if (string.IsNullOrEmpty(option))
+                        {
+                            continue;
+                        }
+                        
+                        int period = option.IndexOf('.');
+
+                        if (period == -1)
+                        {
+                            continue;
+                        }
+
+                        string eventChoice = "EVENT." + option.Substring(0, period);
+                        
+                        if (_events.ContainsKey(eventChoice))
+                        {
+                            int optionIndex = _events[eventChoice].Options.IndexOf(option);
+                            
+                            if (optionIndex == -1)
+                            {
+                                _events[eventChoice].Options.Add(option);
+                                _events[eventChoice].Counts.Add(1);
+                                _events[eventChoice].Wins.Add(0);
+
+                                optionIndex = _events[eventChoice].Options.Count - 1;
+                            }
+                            else
+                            {
+                                _events[eventChoice].Counts[optionIndex]++;
+                            }
+                            
+                            if (won)
+                            {
+                                _events[eventChoice].Wins[optionIndex]++;
+                            }
                         }
                     }
                 }
             }
         }
     }
-}
 
     
     
@@ -623,9 +634,23 @@ private static void EventStats(string path)
         
     foreach (KeyValuePair<String, Stats> kvp in _ancientChoices)
     {
-        File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + "\n");
+        File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + AncientPickRate(kvp.Key) + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + " | " + AncientWinRate(kvp.Key) + "\n");
     }
 }
+    
+    // Given a card return its pickrate
+    public static double AncientPickRate(String ancientChoice)
+    {
+        return (1.0 * _ancientChoices[ancientChoice].Picked)/_ancientChoices[ancientChoice].Offered;
+    }
+
+    // Given a card return its winrate
+    public static double AncientWinRate(String ancientChoice)
+    {
+        
+        return (1.0 * _ancientChoices[ancientChoice].Wins)/(_ancientChoices[ancientChoice].Wins + _ancientChoices[ancientChoice].Losses);
+    }
+    
     
     
     private static bool IsSinglePlayerRun(JsonElement root)
