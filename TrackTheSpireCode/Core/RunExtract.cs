@@ -58,7 +58,7 @@ public static class RunExtract
                 AncientStats(runFile);
             }
         }
-        
+        AncientCardStats();
 
         //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
         Directory.CreateDirectory(RunStatsLog.StatsDir);
@@ -72,22 +72,18 @@ public static class RunExtract
         CardStatsTester();
     }
 
-    private static string StatsFilePath(string fileName) => Path.Combine(RunStatsLog.StatsDir, fileName);
+private static string StatsFilePath(string fileName) => Path.Combine(RunStatsLog.StatsDir, fileName);
 
-    // Fills up card dictionary with every non-starter/curse cards
-    public static void CardPopulate()
+// Fills up card dictionary with every non-starter/curse cards
+public static void CardPopulate()
+{
+    
+    foreach (CardModel card in ModelDb.AllCards)
     {
-        
-        foreach (CardModel card in ModelDb.AllCards)
-        {
-            // if (card.Rarity == CardRarity.Common || card.Rarity == CardRarity.Uncommon ||
-            //     card.Rarity == CardRarity.Rare)
-            // {
-                _cards.Add(card.Id.ToString(), (new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0}, card.Rarity));
-            // }
-        }
-        
+        _cards.Add(card.Id.ToString(), (new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0}, card.Rarity));
     }
+    
+}
     
 // Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked
 private static void CardStats(string path)
@@ -134,6 +130,7 @@ private static void CardStats(string path)
 
                         if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
                         {
+                            
                             cardData.Stats.Offered++;
                             offeredCards.Add(cardId);
                         }
@@ -204,169 +201,289 @@ private static void CardStats(string path)
         }
     }
 }
+
+private static void AncientCardStats()
+{
     
-    // Test file that lists every card name and their associated stats
-    private static void CardStatsFile()
+    // Neow Cards
+    if (_cards.TryGetValue("CARD.NEOWS_FURY", out var neowsFuryData) && _ancientChoices.TryGetValue("NEOWS_TORMENT.title", out var neowsTormentData))
     {
-        string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
-        File.WriteAllText(path, "");
-        
-        foreach (KeyValuePair<String, (Stats Stats, CardRarity Rarity)> kvp in _cards)
-        {
-            File.AppendAllText(path, kvp.Key + " | Rarity: " + kvp.Value.Rarity + " | " + kvp.Value.Stats.Offered + " | " + kvp.Value.Stats.Picked + " | " + kvp.Value.Stats.Wins + " | " + kvp.Value.Stats.Losses + "\n");
-        }
+        neowsFuryData.Stats.Offered = neowsTormentData.Offered;
+        neowsFuryData.Stats.Picked = neowsTormentData.Picked;
     }
-    
-    // Given a card return its pickrate
-    public static double CardPickRate(CardModel card)
+    if (_cards.TryGetValue("CARD.ABUNDANCE", out var abundanceData) && _ancientChoices.TryGetValue("DOWSING_ROD.title", out var dowsingData))
     {
-        return (1.0 * _cards[card.Id.ToString()].Stats.Picked)/_cards[card.Id.ToString()].Stats.Offered;
-    }
-
-    // Given a card return its winrate
-    public static double CardWinRate(CardModel card)
-    {
-        // if (card.Rarity == CardRarity.Ancient)
-        // {
-        //     if (card.Id.ToString() == "CARD.MAUL")
-        //     {
-        //         if (_ancientChoices.ContainsKey("CLAWS.title"))
-        //         {
-        //             return 1.0 * _ancientChoices["CLAWS.title"].Wins / (_ancientChoices["CLAWS.title"].Wins + _ancientChoices["CLAWS.title"].Losses);
-        //         }
-        //     }
-        // }
-        
-        return (1.0 * _cards[card.Id.ToString()].Stats.Wins)/(_cards[card.Id.ToString()].Stats.Wins + _cards[card.Id.ToString()].Stats.Losses);
-    }
-
-    // Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
-    public static string GetFormattedCardStats(CardModel card)
-    {
-        // Cards with no data show N/A: CardPopulate skips starters, curses, etc. and the rates are NaN with no samples
-        Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats : new Stats();
-        int pickedRuns = stats.Wins + stats.Losses;
-        string pickRate = stats.Offered > 0 ? $"{CardPickRate(card) * 100:F0}%" : "N/A";
-        string winRate = pickedRuns > 0 ? $"{CardWinRate(card) * 100:F0}%" : "N/A";
-
-        return $"Pick rate: [blue]{pickRate}[/blue] ({stats.Picked}/{stats.Offered})\n" +
-               $"Win rate: [blue]{winRate}[/blue] ({stats.Wins}/{pickedRuns})";
-    }
-
-    // Test file that lists every card and their associated pick and winrates
-    public static void CardStatsTester()
-    {
-        string path = StatsFilePath("sts2_mod_test_cards_stats.txt"); // test file
-        File.WriteAllText(path, "");
-        foreach (CardModel card in ModelDb.AllCards)
-        {
-            string cardName = (card.Id.ToString());
-
-            if (_cards.ContainsKey(cardName))
-            { 
-                File.AppendAllText(path, cardName + " | Pickrate: " + CardPickRate(card) + " | Winrate: " + CardWinRate(card) + "\n");
-            }
-            
-        }
+        abundanceData.Stats.Offered = dowsingData.Offered;
+        abundanceData.Stats.Picked = dowsingData.Picked;
     }
     
-    // Fills up card dictionary with every relic
-    public static void RelicPopulate()
+    // Archaic Tooth Cards
+    if (_cards.TryGetValue("CARD.DIVINE_SHOT", out var divineShotData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.FOOL", out var toothFoolData))
     {
-        foreach (RelicModel relic in ModelDb.AllRelics)
-        {
-            _relics.Add(relic.Id.ToString(), new Stats{Offered = 0, Picked = 0});
+        divineShotData.Stats.Offered =  toothFoolData.Offered;
+        divineShotData.Stats.Picked = toothFoolData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.QUADCAST", out var quadcastData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.DEFECT", out var toothDefectData))
+    {
+        quadcastData.Stats.Offered = toothDefectData.Offered;
+        quadcastData.Stats.Picked = toothDefectData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.SUPPRESS", out var suppressData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.SILENT", out var toothSilentData))
+    {
+        suppressData.Stats.Offered = toothSilentData.Offered;
+        suppressData.Stats.Picked = toothSilentData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.BREAK", out var breakData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD", out var toothIroncladData))
+    {
+        breakData.Stats.Offered = toothIroncladData.Offered;
+        breakData.Stats.Picked = toothIroncladData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.METEOR_SHOWER", out var meteorShowerData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.REGENT", out var toothRegentData))
+    {
+        meteorShowerData.Stats.Offered = toothRegentData.Offered;
+        meteorShowerData.Stats.Picked = toothRegentData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.PROTECTOR", out var protectorData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.NECROBINDER", out var toothNecrobinderData))
+    {
+        protectorData.Stats.Offered = toothNecrobinderData.Offered;
+        protectorData.Stats.Picked = toothNecrobinderData.Picked;
+    }
+    
+    // Dharv Cards
+    if (_cards.TryGetValue("CARD.LOST_LUTE", out var lostLuteData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.FOOL", out var dustyTomeFoolData))
+    {
+        lostLuteData.Stats.Offered = dustyTomeFoolData.Offered;
+        lostLuteData.Stats.Picked = dustyTomeFoolData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.BIASED_COGNITION", out var biasCodData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.DEFECT", out var dustyTomeDefectData))
+    {
+        biasCodData.Stats.Offered = dustyTomeDefectData.Offered;
+        biasCodData.Stats.Picked = dustyTomeDefectData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.FORBIDDEN_GRIMOIRE", out var forbiddenGrimoireData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.NECROBINDER", out var dustyTomeNecroData))
+    {
+        forbiddenGrimoireData.Stats.Offered = dustyTomeNecroData.Offered;
+        forbiddenGrimoireData.Stats.Picked = dustyTomeNecroData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.THE_SEALED_THRONE", out var sealedThroneData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.REGENT", out var dustyTomeRegentData))
+    {
+        sealedThroneData.Stats.Offered = dustyTomeRegentData.Offered;
+        sealedThroneData.Stats.Picked = dustyTomeRegentData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.WRAITH_FORM", out var wraithFormData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.SILENT", out var dustyTomeSilentData))
+    {
+        wraithFormData.Stats.Offered = dustyTomeSilentData.Offered;
+        wraithFormData.Stats.Picked = dustyTomeSilentData.Picked;
+    }
+
+    if (_cards.TryGetValue("CARD.CORRUPTION", out var corruptionData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.IRONCLAD", out var dustyTomeIroncladData))
+    {
+        corruptionData.Stats.Offered = dustyTomeIroncladData.Offered;
+        corruptionData.Stats.Picked = dustyTomeIroncladData.Picked;
+    }
+
+    // Tezcatara Card
+    if (_cards.TryGetValue("CARD.BRIGHTEST_FLAME", out var brighestFlameData) && _ancientChoices.TryGetValue("STORYBOOK.title", out var storyBookData))
+    {
+        brighestFlameData.Stats.Offered = storyBookData.Offered;
+        brighestFlameData.Stats.Picked = storyBookData.Picked;
+    }
+    
+    // Pael Card
+    if (_cards.TryGetValue("CARD.RELAX", out var relaxData) && _ancientChoices.TryGetValue("PAELS_HORN.title", out var paelsHornData))
+    {
+        relaxData.Stats.Offered = paelsHornData.Offered;
+        relaxData.Stats.Picked = paelsHornData.Picked;
+    }
+
+    // Vakuu Cards
+    if (_cards.TryGetValue("CARD.WISH", out var wishData) && _ancientChoices.TryGetValue("SERE_TALON.title", out var searTalonData))
+    {
+        wishData.Stats.Offered = searTalonData.Offered;
+        wishData.Stats.Picked = searTalonData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.APPARITION", out var apparitionData) && _ancientChoices.TryGetValue("DISTINGUISHED_CAPE.title", out var distinguishedCapeData))
+    {
+        apparitionData.Stats.Offered = distinguishedCapeData.Offered;
+        apparitionData.Stats.Picked = distinguishedCapeData.Picked;
+    }
+    
+    // Nonupeipe Card
+    if (_cards.TryGetValue("CARD.APOTHEOSIS", out var apotheosisData) && _ancientChoices.TryGetValue("JEWELRY_BOX.title", out var jewelryBoxData))
+    {
+        apotheosisData.Stats.Offered = jewelryBoxData.Offered;
+        apotheosisData.Stats.Picked = jewelryBoxData.Picked;
+    }
+    
+    // Tanx Cards
+    if (_cards.TryGetValue("CARD.MAUL", out var maulData) && _ancientChoices.TryGetValue("CLAWS.title", out var clawsData))
+    {
+        maulData.Stats.Offered = clawsData.Offered;
+        maulData.Stats.Picked = clawsData.Picked;
+    }
+    if (_cards.TryGetValue("CARD.WHISTLE", out var whistleData) && _ancientChoices.TryGetValue("TANXS_WHISTLE.title", out var tanxsWhistleData))
+    {
+        whistleData.Stats.Offered = tanxsWhistleData.Offered;
+        whistleData.Stats.Picked = tanxsWhistleData.Picked;
+    }
+    
+    
+    
+}
+    
+// Test file that lists every card name and their associated stats
+private static void CardStatsFile()
+{
+    string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
+    File.WriteAllText(path, "");
+    
+    foreach (KeyValuePair<String, (Stats Stats, CardRarity Rarity)> kvp in _cards)
+    {
+        File.AppendAllText(path, kvp.Key + " | Rarity: " + kvp.Value.Rarity + " | " + kvp.Value.Stats.Offered + " | " + kvp.Value.Stats.Picked + " | " + kvp.Value.Stats.Wins + " | " + kvp.Value.Stats.Losses + "\n");
+    }
+}
+    
+// Given a card return its pickrate
+public static double CardPickRate(CardModel card)
+{
+    return (1.0 * _cards[card.Id.ToString()].Stats.Picked)/_cards[card.Id.ToString()].Stats.Offered;
+}
+
+// currently the issue is the card formatting function uses the stats of the card themselves 
+
+// Given a card return its winrate
+public static double CardWinRate(CardModel card)
+{
+    return (1.0 * _cards[card.Id.ToString()].Stats.Wins)/(_cards[card.Id.ToString()].Stats.Wins + _cards[card.Id.ToString()].Stats.Losses);
+}
+
+// Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
+public static string GetFormattedCardStats(CardModel card)
+{
+    // Cards with no data show N/A: CardPopulate skips starters, curses, etc. and the rates are NaN with no samples
+    Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats : new Stats();
+    int pickedRuns = stats.Wins + stats.Losses;
+    string pickRate = stats.Offered > 0 ? $"{CardPickRate(card) * 100:F0}%" : "N/A";
+    string winRate = pickedRuns > 0 ? $"{CardWinRate(card) * 100:F0}%" : "N/A";
+
+    return $"Pick rate: [blue]{pickRate}[/blue] ({stats.Picked}/{stats.Offered})\n" +
+           $"Win rate: [blue]{winRate}[/blue] ({stats.Wins}/{pickedRuns})";
+}
+
+// Test file that lists every card and their associated pick and winrates
+public static void CardStatsTester()
+{
+    string path = StatsFilePath("sts2_mod_test_cards_stats.txt"); // test file
+    File.WriteAllText(path, "");
+    foreach (CardModel card in ModelDb.AllCards)
+    {
+        string cardName = (card.Id.ToString());
+
+        if (_cards.ContainsKey(cardName))
+        { 
+            File.AppendAllText(path, cardName + " | Pickrate: " + CardPickRate(card) + " | Winrate: " + CardWinRate(card) + "\n");
         }
         
     }
-
-    // Parses through individual run file and updates relic dictionary if a relic is offered
-    // remaining relic stat implementation not complete yet
-
-    private static void RelicStats(string path)
+}
+    
+// Fills up card dictionary with every relic
+public static void RelicPopulate()
+{
+    foreach (RelicModel relic in ModelDb.AllRelics)
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        _relics.Add(relic.Id.ToString(), new Stats{Offered = 0, Picked = 0});
+    }
+    
+}
 
-        JsonElement root = document.RootElement;
-        
-        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+// Parses through individual run file and updates relic dictionary if a relic is offered
+// remaining relic stat implementation not complete yet
+
+private static void RelicStats(string path)
+{
+    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+
+    JsonElement root = document.RootElement;
+    
+    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    {
+        return;
+    }
+
+    bool won = root.GetProperty("win").GetBoolean();
+    
+    JsonElement players = root.GetProperty("players");
+
+    foreach (JsonElement player in players.EnumerateArray())
+    {
+        if (!player.TryGetProperty("relics", out JsonElement relics))
         {
-            return;
+            continue;
         }
 
-        bool won = root.GetProperty("win").GetBoolean();
-        
-        JsonElement players = root.GetProperty("players");
-
-        foreach (JsonElement player in players.EnumerateArray())
+        foreach (JsonElement relic in relics.EnumerateArray())
         {
-            if (!player.TryGetProperty("relics", out JsonElement relics))
+            string? relicId = relic.GetProperty("id").GetString();
+
+            if (relicId == null)
             {
                 continue;
             }
-
-            foreach (JsonElement relic in relics.EnumerateArray())
+            
+            if (!_relics.ContainsKey(relicId))
             {
-                string? relicId = relic.GetProperty("id").GetString();
-
-                if (relicId == null)
-                {
-                    continue;
-                }
-                
-                if (!_relics.ContainsKey(relicId))
-                {
-                    _relics.Add(relicId, new Stats());
-                }
-                
-                _relics[relicId].Picked++;
-
-                if (won)
-                {
-                    _relics[relicId].Wins++;
-                }
-                else
-                {
-                    _relics[relicId].Losses++;
-                }
-            }
-        }
-    }
-    
-    public static double RelicWinRate(RelicModel relic)
-    {
-        return (1.0 * _relics[relic.Id.ToString()].Wins)/(_relics[relic.Id.ToString()].Wins + _relics[relic.Id.ToString()].Losses);
-    }
-
-
-    // Test file that lists every relic 
-    private static void RelicStatsFile()
-    {
-        string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
-        File.WriteAllText(path, "");
-        
-        foreach (RelicModel relic in ModelDb.AllRelics)
-        {
-            string relicName = (relic.Id.ToString());
-
-            if (_relics.ContainsKey(relicName))
-            { 
-                Stats relicStats = _relics[relicName];
-                File.AppendAllText(path, relicName + " | Wins: " + relicStats.Wins + " | Losses: " + relicStats.Losses + " | Winrate: " + RelicWinRate(relic) + "\n");
+                _relics.Add(relicId, new Stats());
             }
             
+            _relics[relicId].Picked++;
+
+            if (won)
+            {
+                _relics[relicId].Wins++;
+            }
+            else
+            {
+                _relics[relicId].Losses++;
+            }
         }
     }
+}
     
-    // Fills up event dictionary with every event
-    public static void EventPopulate()
+public static double RelicWinRate(RelicModel relic)
+{
+    return (1.0 * _relics[relic.Id.ToString()].Wins)/(_relics[relic.Id.ToString()].Wins + _relics[relic.Id.ToString()].Losses);
+}
+
+
+// Test file that lists every relic 
+private static void RelicStatsFile()
+{
+    string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
+    File.WriteAllText(path, "");
+    
+    foreach (RelicModel relic in ModelDb.AllRelics)
     {
-        
-        foreach (EventModel eve in ModelDb.AllEvents)
-        {
-                _events.Add(eve.Id.ToString(), ([], [], []));
+        string relicName = (relic.Id.ToString());
+
+        if (_relics.ContainsKey(relicName))
+        { 
+            Stats relicStats = _relics[relicName];
+            File.AppendAllText(path, relicName + " | Wins: " + relicStats.Wins + " | Losses: " + relicStats.Losses + " | Winrate: " + RelicWinRate(relic) + "\n");
         }
+        
     }
+}
+    
+// Fills up event dictionary with every event
+public static void EventPopulate()
+{
+    
+    foreach (EventModel eve in ModelDb.AllEvents)
+    {
+            _events.Add(eve.Id.ToString(), ([], [], []));
+    }
+}
 
     // Parse through individual run file and tracks event choices
     // if the event choice is not in the dictionary it's added
@@ -468,99 +585,97 @@ private static void CardStats(string path)
 
     
     
-    // Tracks the event choices for the initial options
-    // * event stat implementation not complete, need to handle further decisions *
-    private static void InitialEventPickRates()
-    {
+// Tracks the event choices for the initial options
+// * event stat implementation not complete, need to handle further decisions *
+private static void InitialEventPickRates()
+{
 
-        foreach (KeyValuePair<String, (List<String>, List<int>, List<int>)> kvp in _events)
+    foreach (KeyValuePair<String, (List<String>, List<int>, List<int>)> kvp in _events)
+    {
+        string eventName = kvp.Key;
+        var options = kvp.Value.Item1;
+        var counts = kvp.Value.Item2;
+        
+        
+        _events[eventName].Counts.Add(0);
+
+        for (int i = 0; i < options.Count; i++)
         {
-            string eventName = kvp.Key;
-            var options = kvp.Value.Item1;
-            var counts = kvp.Value.Item2;
+            if (options[i].Contains("INITIAL"))
+            { 
+                _events[eventName].Counts[^1] += _events[eventName].Counts[i];
+            }
+        }
+
+    }
+}
+    
+// Given an event return the option pickrates
+public static double EventPickRate(string eventName, String choice)
+{
+
+    if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
+    {
+        return ColossalFlowerPickRate(eventName, choice);
+    }
+    
+    
+    int i = _events[eventName].Options.IndexOf(choice);
+    return (1.0 * _events[eventName].Counts[i])/_events[eventName].Counts[^1];
+}
+
+private static double ColossalFlowerPickRate(string eventName, String choice)
+{
+    int total = 0;
+
+    for (int i = 0; i < _events[eventName].Options.Count; i++)
+    {
+        if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_1") && choice.Contains("pages.REACH_DEEPER_1"))
+        {
+            total += _events[eventName].Counts[i];
+        }
+        if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_2") && choice.Contains("pages.REACH_DEEPER_2"))
+        {
+            total += _events[eventName].Counts[i];
+        }
+    }
+    
+    int e = _events[eventName].Options.IndexOf(choice);
+    return (1.0 * _events[eventName].Counts[e]) / total;
+}
+
+public static double EventWinRate(string eventName, String choice)
+{
+    int i = _events[eventName].Options.IndexOf(choice);
+    return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[^1];
+}
+
+
+// Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
+private static void PrintEventDictionary()
+{
+    string path = StatsFilePath("sts2_mod_test_events_dictionary.txt"); // test file
+    File.WriteAllText(path, "");
+    
+    foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<int> Wins)> kvp in _events)
+    {
+        for (int i = 0; i < kvp.Value.Options.Count; i += 1)
+        {
+            File.AppendAllText(path, kvp.Value.Options[i] + " | Pickrate: " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
+                                     kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
             
-            
-            _events[eventName].Counts.Add(0);
-
-            for (int i = 0; i < options.Count; i++)
-            {
-                if (options[i].Contains("INITIAL"))
-                { 
-                    _events[eventName].Counts[^1] += _events[eventName].Counts[i];
-                }
-            }
- 
         }
-        
-        
+        File.AppendAllText(path, "\n");
     }
-    
-    // Given an event return the option pickrates
-    public static double EventPickRate(string eventName, String choice)
-    {
+}
 
-        if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
-        {
-            return ColossalFlowerPickRate(eventName, choice);
-        }
-        
-        
-        int i = _events[eventName].Options.IndexOf(choice);
-        return (1.0 * _events[eventName].Counts[i])/_events[eventName].Counts[^1];
-    }
+private static HashSet<string> _characterSpecificAncients = new HashSet<string>
+{
+    "ARCHAIC_TOOTH",
+    "DUSTY_TOME",
+    "TOUCH_OF_OROBAS"
+};
 
-    private static double ColossalFlowerPickRate(string eventName, String choice)
-    {
-        int total = 0;
-
-        for (int i = 0; i < _events[eventName].Options.Count; i++)
-        {
-            if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_1") && choice.Contains("pages.REACH_DEEPER_1"))
-            {
-                total += _events[eventName].Counts[i];
-            }
-            if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_2") && choice.Contains("pages.REACH_DEEPER_2"))
-            {
-                total += _events[eventName].Counts[i];
-            }
-        }
-        
-        int e = _events[eventName].Options.IndexOf(choice);
-        return (1.0 * _events[eventName].Counts[e]) / total;
-    }
-
-    public static double EventWinRate(string eventName, String choice)
-    {
-        int i = _events[eventName].Options.IndexOf(choice);
-        return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[^1];
-    }
-    
-
-    // Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
-    private static void PrintEventDictionary()
-    {
-        string path = StatsFilePath("sts2_mod_test_events_dictionary.txt"); // test file
-        File.WriteAllText(path, "");
-        
-        foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<int> Wins)> kvp in _events)
-        {
-            for (int i = 0; i < kvp.Value.Options.Count; i += 1)
-            {
-                File.AppendAllText(path, kvp.Value.Options[i] + " | Pickrate: " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
-                                         kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
-                
-            }
-            File.AppendAllText(path, "\n");
-        }
-    }
-    
-    private static HashSet<string> _characterSpecificAncients = new HashSet<string>
-    {
-        "ARCHAIC_TOOTH",
-        "DUSTY_TOME",
-        "TOUCH_OF_OROBAS"
-    };
-    
 private static void AncientStats(string path)
 {
     using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
@@ -641,56 +756,66 @@ private static void AncientStats(string path)
         }
     }
 }
-    
-    
 
-    
-    private static void PrintAncientDictionary()
+
+
+
+private static void PrintAncientDictionary()
 {
-    string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
-    File.WriteAllText(path, "");
-        
-    foreach (KeyValuePair<String, Stats> kvp in _ancientChoices)
-    {
-        File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + AncientPickRate(kvp.Key) + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + " | " + AncientWinRate(kvp.Key) + "\n");
-    }
+string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
+File.WriteAllText(path, "");
+    
+foreach (KeyValuePair<String, Stats> kvp in _ancientChoices)
+{
+    File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + AncientPickRate(kvp.Key) + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + " | " + AncientWinRate(kvp.Key) + "\n");
 }
-    
-    // Given a card return its pickrate
-    public static double AncientPickRate(String ancientChoice)
+}
+
+// Given a card return its pickrate
+public static double AncientPickRate(String ancientChoice)
+{
+    if (!_ancientChoices.TryGetValue(ancientChoice, out Stats stats))
     {
-        return (1.0 * _ancientChoices[ancientChoice].Picked)/_ancientChoices[ancientChoice].Offered;
+        return 0.0;
     }
 
-    // Given a card return its winrate
-    public static double AncientWinRate(String ancientChoice)
+    if (stats.Offered == 0)
     {
-        
-        return (1.0 * _ancientChoices[ancientChoice].Wins)/(_ancientChoices[ancientChoice].Wins + _ancientChoices[ancientChoice].Losses);
-    }
-    
-    
-    
-    private static bool IsSinglePlayerRun(JsonElement root)
-    {
-        return root.GetProperty("players").GetArrayLength() == 1;
+        return 0.0;
     }
 
-    private static bool IsStandard(JsonElement root)
-    {
-        return root.GetProperty("game_mode").GetString() == "standard";
-    }
+    return (double)stats.Picked / stats.Offered;
+}
 
-    private static bool IsCustom(JsonElement root)
+// Given a card return its winrate
+public static double AncientWinRate(String ancientChoice)
+{
+    
+    return (1.0 * _ancientChoices[ancientChoice].Wins)/(_ancientChoices[ancientChoice].Wins + _ancientChoices[ancientChoice].Losses);
+}
+
+
+
+private static bool IsSinglePlayerRun(JsonElement root)
+{
+    return root.GetProperty("players").GetArrayLength() == 1;
+}
+
+private static bool IsStandard(JsonElement root)
+{
+    return root.GetProperty("game_mode").GetString() == "standard";
+}
+
+private static bool IsCustom(JsonElement root)
+{
+    if (!root.TryGetProperty("is_custom_game", out JsonElement custom))
     {
-        if (!root.TryGetProperty("is_custom_game", out JsonElement custom))
-        {
-            return false;
-        }
-        
-        
-        return root.GetProperty("is_custom_game").GetBoolean();
+        return false;
     }
+    
+    
+    return root.GetProperty("is_custom_game").GetBoolean();
+}
 
     
 
