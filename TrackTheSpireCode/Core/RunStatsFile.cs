@@ -7,7 +7,8 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
     // joined with the game's own history/{StartTime}.run file (which already has the deck, path, encounters and result).
     public class RunStatsFile
     {
-        public const int CurrentSchemaVersion = 1;
+        // 1: rooms stored 0-based indexes into MapPointHistory. 2: rooms are numbered the way the game numbers them.
+        public const int CurrentSchemaVersion = 2;
 
         [JsonPropertyName("schema_version")]
         public int SchemaVersion { get; set; } = CurrentSchemaVersion;
@@ -25,8 +26,10 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
         public List<RoomStatsRecord> Rooms { get; set; } = new();
     }
 
-    // Stats gained while in one room. Act/Floor/Room are indices into the game's MapPointHistory[act][floor].Rooms[room];
-    // Floor and Room are -1 for stats gained before the run's first map point.
+    // Stats gained while in one room, numbered the way the game numbers them. Act and Room count from 1. Floor is the game's
+    // floor number, which counts from 1 across the whole run, so act 2's first floor comes right after act 1's last
+    // (RunState.TotalFloor, floor_added_to_deck in .run files, the run history screen).
+    // Floor and Room are 0 for stats gained before the run's first map point.
     public class RoomStatsRecord
     {
         [JsonPropertyName("act")]

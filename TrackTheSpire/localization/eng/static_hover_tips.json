@@ -1,5 +1,8 @@
 {
   "TrackTheSpire-Test_Message.title": "Test",
   "TrackTheSpire-Test_Message.description": "This is a test message",
-  "TrackTheSpire-Stat_Hovertip.title": "TrackTheSpire"
+  "TrackTheSpire-Stat_Hovertip.title": "TrackTheSpire",
+  "TrackTheSpire-Relic_Win_Rate_Hovertip.title": "TrackTheSpire",
+  "TrackTheSpire-Event_Hovertip.title": "TrackTheSpire",
+  "TrackTheSpire-Ancient_Hovertip.title": "TrackTheSpire"
 }

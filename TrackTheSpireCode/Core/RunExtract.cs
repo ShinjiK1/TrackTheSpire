@@ -360,14 +360,22 @@ public static double CardWinRate(CardModel card)
 // Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
 public static string GetFormattedCardStats(CardModel card)
 {
-    // Cards with no data show N/A: CardPopulate skips starters, curses, etc. and the rates are NaN with no samples
+    // Cards with no data show N/A, since the rates have no samples
     Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats : new Stats();
-    int pickedRuns = stats.Wins + stats.Losses;
-    string pickRate = stats.Offered > 0 ? $"{CardPickRate(card) * 100:F0}%" : "N/A";
-    string winRate = pickedRuns > 0 ? $"{CardWinRate(card) * 100:F0}%" : "N/A";
+    return FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
+}
 
-    return $"Pick rate: [blue]{pickRate}[/blue] ({stats.Picked}/{stats.Offered})\n" +
-           $"Win rate: [blue]{winRate}[/blue] ({stats.Wins}/{pickedRuns})";
+// Formats a pick rate and a win rate for a hover tip, one stat per line
+private static string FormatPickAndWinRates(int picked, int offered, int wins, int pickedRuns)
+{
+    return FormatRate("Pick rate", picked, offered) + "\n" + FormatRate("Win rate", wins, pickedRuns);
+}
+
+// Formats one rate for a hover tip as "Label: X% (count/total)", with N/A instead of a percentage when there are no samples
+private static string FormatRate(string label, int count, int total)
+{
+    string rate = total > 0 ? $"{100.0 * count / total:F0}%" : "N/A";
+    return $"{label}: [blue]{rate}[/blue] ({count}/{total})";
 }
 
 // Test file that lists every card and their associated pick and winrates
@@ -453,6 +461,13 @@ private static void RelicStats(string path)
 public static double RelicWinRate(RelicModel relic)
 {
     return (1.0 * _relics[relic.Id.ToString()].Wins)/(_relics[relic.Id.ToString()].Wins + _relics[relic.Id.ToString()].Losses);
+}
+
+// Given a relic return its winrate formatted for a hover tip
+public static string GetFormattedRelicStats(RelicModel relic)
+{
+    Stats stats = _relics.TryGetValue(relic.Id.ToString(), out Stats? relicStats) ? relicStats : new Stats();
+    return FormatRate("Win rate", stats.Wins, stats.Wins + stats.Losses);
 }
 
 
@@ -613,18 +628,23 @@ private static void InitialEventPickRates()
 // Given an event return the option pickrates
 public static double EventPickRate(string eventName, String choice)
 {
-
-    if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
-    {
-        return ColossalFlowerPickRate(eventName, choice);
-    }
-    
-    
     int i = _events[eventName].Options.IndexOf(choice);
-    return (1.0 * _events[eventName].Counts[i])/_events[eventName].Counts[^1];
+    return (1.0 * _events[eventName].Counts[i])/EventPickTotal(eventName, choice);
 }
 
-private static double ColossalFlowerPickRate(string eventName, String choice)
+// Given an event option return how many times it could have been picked: the number of times the event was encountered,
+// or for Colossal Flower's deeper pages the number of picks made on that page
+private static int EventPickTotal(string eventName, String choice)
+{
+    if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
+    {
+        return ColossalFlowerPickTotal(eventName, choice);
+    }
+
+    return _events[eventName].Counts[^1];
+}
+
+private static int ColossalFlowerPickTotal(string eventName, String choice)
 {
     int total = 0;
 
@@ -639,15 +659,44 @@ private static double ColossalFlowerPickRate(string eventName, String choice)
             total += _events[eventName].Counts[i];
         }
     }
-    
-    int e = _events[eventName].Options.IndexOf(choice);
-    return (1.0 * _events[eventName].Counts[e]) / total;
+
+    return total;
 }
 
+// Given an event option return the share of runs that were won out of the times it was picked
 public static double EventWinRate(string eventName, String choice)
 {
     int i = _events[eventName].Options.IndexOf(choice);
-    return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[^1];
+    return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[i];
+}
+
+// Given an event option's title key as the run history saves it (e.g. "SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title"),
+// return its pickrate and winrate formatted for a hover tip
+public static string GetFormattedEventStats(string option)
+{
+    int picked = 0;
+    int total = 0;
+    int wins = 0;
+
+    // The same event EventStats files the option under
+    int period = option.IndexOf('.');
+    string eventName = period == -1 ? "" : "EVENT." + option.Substring(0, period);
+
+    // Counts only ends with the event's total encounters once InitialEventPickRates has run
+    if (_events.TryGetValue(eventName, out var eventData) && eventData.Counts.Count > eventData.Options.Count)
+    {
+        total = EventPickTotal(eventName, option);
+
+        // Options that were never picked aren't in the list yet
+        int i = eventData.Options.IndexOf(option);
+        if (i != -1)
+        {
+            picked = eventData.Counts[i];
+            wins = eventData.Wins[i];
+        }
+    }
+
+    return FormatPickAndWinRates(picked, total, wins, picked);
 }
 
 
@@ -675,6 +724,15 @@ private static HashSet<string> _characterSpecificAncients = new HashSet<string>
     "DUSTY_TOME",
     "TOUCH_OF_OROBAS"
 };
+
+// The ancient dictionary key for an option's title key: options whose reward depends on the character are tracked per
+// character (e.g. "ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD")
+private static string AncientChoiceKey(string choiceId, string? character)
+{
+    return _characterSpecificAncients.Any(choiceId.Contains) && character != null
+        ? $"{choiceId}_{character}"
+        : choiceId;
+}
 
 private static void AncientStats(string path)
 {
@@ -724,10 +782,8 @@ private static void AncientStats(string path)
                         continue;
                     }
                     
-                    string dictionaryKey = _characterSpecificAncients.Any(choiceId.Contains) && character != null
-                        ? $"{choiceId}_{character}"
-                        : choiceId;
-                    
+                    string dictionaryKey = AncientChoiceKey(choiceId, character);
+
                     if (!_ancientChoices.TryGetValue(dictionaryKey, out Stats stats))
                     {
                         stats = new Stats();
@@ -792,6 +848,14 @@ public static double AncientWinRate(String ancientChoice)
 {
     
     return (1.0 * _ancientChoices[ancientChoice].Wins)/(_ancientChoices[ancientChoice].Wins + _ancientChoices[ancientChoice].Losses);
+}
+
+// Given an ancient option's title key and the character choosing it (e.g. "CHARACTER.IRONCLAD"), return its pickrate and
+// winrate formatted for a hover tip
+public static string GetFormattedAncientStats(string choiceId, string? character)
+{
+    Stats stats = _ancientChoices.TryGetValue(AncientChoiceKey(choiceId, character), out Stats? choiceStats) ? choiceStats : new Stats();
+    return FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
 }
 
 

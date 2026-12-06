@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Modding;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
+using MegaCrit.Sts2.Core.Runs.History;
 using MegaCrit.Sts2.Core.Saves;
 
 namespace TrackTheSpire.TrackTheSpireCode.Core
@@ -46,6 +47,7 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             if (saved != null && saved.StartTime == startTime)
             {
                 _run = saved;
+                MigrateFromIndexes();
                 TrimToHistory();
                 _lastRecord = _run.Rooms.LastOrDefault();
                 RelicStatsCache.Restore(_run);
@@ -74,14 +76,15 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
                 return;
             }
 
-            int act = state.CurrentActIndex;
-            int floor = -1;
+            // Find the room by its indexes in the game's history, then record it numbered like the game (see RoomStatsRecord)
+            int actIndex = state.CurrentActIndex;
+            int floorIndex = -1;
             int roomIndex = -1;
             var history = state.MapPointHistory;
-            if (act < history.Count && history[act].Count > 0)
+            if (actIndex < history.Count && history[actIndex].Count > 0)
             {
-                floor = history[act].Count - 1;
-                var rooms = history[act][floor].Rooms;
+                floorIndex = history[actIndex].Count - 1;
+                var rooms = history[actIndex][floorIndex].Rooms;
                 roomIndex = rooms.Count - 1;
                 // Reloading a finished event combat pushes its parent event after the combat's entry already exists,
                 // so match the room instead of assuming it's the last entry
@@ -95,15 +98,19 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
                 }
             }
 
+            int act = actIndex + 1;
+            int floor = floorIndex == -1 ? 0 : FloorNumber(history, actIndex, floorIndex);
+            int roomNumber = roomIndex + 1;
+
             // Reloading from a checkpoint taken inside this room (e.g. on the combat rewards screen) enters it again
-            var record = _run.Rooms.FindLast(r => r.Act == act && r.Floor == floor && r.Room == roomIndex);
+            var record = _run.Rooms.FindLast(r => r.Act == act && r.Floor == floor && r.Room == roomNumber);
             if (record == null)
             {
                 record = new RoomStatsRecord
                 {
                     Act = act,
                     Floor = floor,
-                    Room = roomIndex,
+                    Room = roomNumber,
                     RoomType = room.RoomType.ToString(),
                     ModelId = room.ModelId?.ToString()
                 };
@@ -223,9 +230,9 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             {
                 _lastRecord = new RoomStatsRecord
                 {
-                    Act = _state?.CurrentActIndex ?? 0,
-                    Floor = -1,
-                    Room = -1,
+                    Act = (_state?.CurrentActIndex ?? 0) + 1,
+                    Floor = 0,
+                    Room = 0,
                     RoomType = RoomType.Unassigned.ToString()
                 };
                 _run!.Rooms.Add(_lastRecord);
@@ -242,12 +249,55 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             }
 
             var history = _state.MapPointHistory;
-            int removed = _run.Rooms.RemoveAll(r => r.Floor >= 0 &&
-                (r.Act >= history.Count || r.Floor >= history[r.Act].Count || r.Room >= history[r.Act][r.Floor].Rooms.Count));
+            int removed = _run.Rooms.RemoveAll(r => r.Floor > 0 && !IsInHistory(history, r));
             if (removed > 0)
             {
                 MainFile.Logger.Warn($"Dropped {removed} room(s) of stats that were ahead of the game's save");
             }
+        }
+
+        // Whether the game's history has the room a record is for
+        private static bool IsInHistory(IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> history, RoomStatsRecord record)
+        {
+            int actIndex = record.Act - 1;
+            if (actIndex < 0 || actIndex >= history.Count)
+            {
+                return false;
+            }
+
+            int floorIndex = record.Floor - FloorNumber(history, actIndex, 0);
+            return floorIndex >= 0 && floorIndex < history[actIndex].Count &&
+                   record.Room >= 1 && record.Room <= history[actIndex][floorIndex].Rooms.Count;
+        }
+
+        // The game's floor number for a map point: counted from 1 across the whole run, so act 2's first floor comes right
+        // after act 1's last (RunState.TotalFloor, floor_added_to_deck in .run files, the run history screen)
+        private static int FloorNumber(IReadOnlyList<IReadOnlyList<MapPointHistoryEntry>> history, int actIndex, int floorIndex)
+        {
+            return history.Take(actIndex).Sum(act => act.Count) + floorIndex + 1;
+        }
+
+        // Schema 1 files stored 0-based indexes into MapPointHistory, with -1 for the floor and room before the first map
+        // point. A run saved in progress by an older version of the mod is renumbered when it's loaded, so its rooms still
+        // match the game's on reload. Needs the loaded run's history, so it runs once StartRun has the run state.
+        // Finished runs' history files are left as they were: only their relic totals are read (RunHistoryStats).
+        private static void MigrateFromIndexes()
+        {
+            if (_run == null || _state == null || _run.SchemaVersion >= 2)
+            {
+                return;
+            }
+
+            var history = _state.MapPointHistory;
+            foreach (var record in _run.Rooms)
+            {
+                // The floor number needs the old act index, so renumber the act last
+                record.Floor = record.Floor < 0 ? 0 : FloorNumber(history, record.Act, record.Floor);
+                record.Room += 1;
+                record.Act += 1;
+            }
+            _run.SchemaVersion = RunStatsFile.CurrentSchemaVersion;
+            MainFile.Logger.Info($"Renumbered {_run.Rooms.Count} room(s) of stats from schema 1 for run {_run.StartTime}");
         }
 
         // The current save profile's saves folder, which holds the game's history/ folder of .run files.
