@@ -13,7 +13,8 @@ namespace TrackTheSpire.TrackTheSpireCode.Patches;
 [HarmonyPatch(typeof(RunManager), "InitializeShared")]
 public static class RunStartedPatch
 {
-    private static readonly Func<RunManager, RunState?> GetState =
+    // RunManager.State is private. Also used to find the current run for hover tips (StatHoverTip.CategoryToShow).
+    internal static readonly Func<RunManager, RunState?> GetState =
         AccessTools.MethodDelegate<Func<RunManager, RunState?>>(AccessTools.PropertyGetter(typeof(RunManager), "State"));
 
     static void Postfix(RunManager __instance, INetGameService netService, bool shouldSave, long startTime)

@@ -1,3 +1,4 @@
+using BaseLib.Config;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Modding;
@@ -26,6 +27,9 @@ namespace TrackTheSpire.TrackTheSpireCode
             MainFile.Logger.Info("Hi");
 
             RelicStatFormatLoader.Load("res://TrackTheSpire/localization/eng/relic_stat_formats.json");
+
+            // Adds our tab to BaseLib's mod config screen, and loads the saved settings
+            ModConfigRegistry.Register(ModId, new TrackTheSpireConfig());
 
             // Reset on setup (before BeforeCombatStart hooks fire) rather than on end, so last combat's stats stay viewable
             CombatManager.Instance.CombatSetUp += _ => RelicStatsCache.ResetCombatValues();

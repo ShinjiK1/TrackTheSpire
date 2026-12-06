@@ -1,0 +1,17 @@
+{
+  "TRACKTHESPIRE.mod_title": "TrackTheSpire",
+  "TRACKTHESPIRE-STATS_GAME_MODE.title": "Game mode to show pick rate/win rate stats for",
+  "TRACKTHESPIRE-STATS_GAME_MODE.hover.desc": "Stats are tracked separately for each game mode: A0-A8, A9-A10, Dread mode and Other (Blitz, daily and custom runs), with each of these separated again by single player vs multiplayer runs. Current Game Mode shows stats from runs of the same game mode and type (single player or multiplayer) as the current run, and from all runs in the card library, relic collection and run history. The other options always show stats from the chosen runs.",
+  "TRACKTHESPIRE-STATS_GAME_MODE.CurrentGameMode": "Current Game Mode",
+  "TRACKTHESPIRE-STATS_GAME_MODE.All": "All",
+  "TRACKTHESPIRE-STATS_GAME_MODE.AllSingleplayer": "All Singleplayer",
+  "TRACKTHESPIRE-STATS_GAME_MODE.AllMultiplayer": "All Multiplayer",
+  "TRACKTHESPIRE-STATS_GAME_MODE.SingleplayerA0ToA8": "Singleplayer A0-A8",
+  "TRACKTHESPIRE-STATS_GAME_MODE.SingleplayerA9ToA10": "Singleplayer A9-A10",
+  "TRACKTHESPIRE-STATS_GAME_MODE.SingleplayerDread": "Singleplayer Dread",
+  "TRACKTHESPIRE-STATS_GAME_MODE.SingleplayerOther": "Singleplayer Other",
+  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerA0ToA8": "Multiplayer A0-A8",
+  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerA9ToA10": "Multiplayer A9-A10",
+  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerDread": "Multiplayer Dread",
+  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerOther": "Multiplayer Other"
+}

@@ -1,10 +1,11 @@
-﻿﻿using MegaCrit.Sts2.Core.Entities.Cards;
+﻿using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Helpers;
 using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Events;
-using MegaCrit.Sts2.Core.Extensions;
+using MegaCrit.Sts2.Core.Platform;
+using MegaCrit.Sts2.Core.Runs;
 using TrackTheSpire.TrackTheSpireCode.Core;
 using System.Text.Json;
-using Godot;
+using System.Text.Json.Nodes;
 
 
 namespace TrackTheSpire.TrackTheSpireCode;
@@ -18,6 +19,14 @@ public class Stats
     public int Picked { get; set; } = 0;
     public int Wins { get; set; } = 0;
     public int Losses { get; set; } = 0;
+
+    public void Add(Stats other)
+    {
+        Offered += other.Offered;
+        Picked += other.Picked;
+        Wins += other.Wins;
+        Losses += other.Losses;
+    }
 }
 
 public static class RunExtract
@@ -25,11 +34,27 @@ public static class RunExtract
     // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
     private const string RunHistoryDirName = "history";
 
-    private static Dictionary<String, (Stats Stats, CardRarity Rarity)> _cards = new Dictionary<String, (Stats Stats, CardRarity Rarity)>();
-    private static Dictionary<String, Stats> _relics = new Dictionary<String, Stats>();
-    private static Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)> _events = new Dictionary<String, (List<String> Options, List<int> Counts, List<int> Wins)>();
-    private static Dictionary<String, Stats> _ancientChoices = new Dictionary<String, Stats>();
-    
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    // Every stat is counted separately for each kind of run (see CategorizedStats), so the hover tips can show any category
+    private static Dictionary<String, (CategorizedStats Stats, CardRarity Rarity)> _cards = new Dictionary<String, (CategorizedStats Stats, CardRarity Rarity)>();
+    private static Dictionary<String, CategorizedStats> _relics = new Dictionary<String, CategorizedStats>();
+    // Event id -> the stats of each of its options that's been picked, by the option's title key
+    private static Dictionary<String, Dictionary<String, CategorizedStats>> _events = new Dictionary<String, Dictionary<String, CategorizedStats>>();
+    private static Dictionary<String, CategorizedStats> _ancientChoices = new Dictionary<String, CategorizedStats>();
+    // Character id -> the local player's runs on it (Picked), and their wins and losses
+    private static Dictionary<String, CategorizedStats> _characters = new Dictionary<String, CategorizedStats>();
+    // Starter card id -> the character whose starting deck it's in (see StarterCardStats)
+    private static Dictionary<String, String> _starterCards = new Dictionary<String, String>();
+    // Start times of the runs counted so far, so a run is never counted twice
+    private static HashSet<long> _countedRuns = new HashSet<long>();
+    // This machine's player id on each platform, looked up once (see LocalPlayer)
+    private static Dictionary<PlatformType, ulong?> _localPlayerIds = new Dictionary<PlatformType, ulong?>();
+
+    // What the stats need from one run file. Only the local player's choices, deck and relics are counted: the player
+    // playing on this machine, which in multiplayer is one of several players in the file.
+    private readonly record struct RunInfo(JsonElement Root, RunKind Kind, bool Won, ulong LocalPlayerId, JsonElement LocalPlayer);
+
     // Clears every stat, so they can be rebuilt from a different save profile's runs
     public static void Reset()
     {
@@ -37,123 +62,259 @@ public static class RunExtract
         _relics.Clear();
         _events.Clear();
         _ancientChoices.Clear();
+        _characters.Clear();
+        _starterCards.Clear();
+        _localPlayerIds.Clear();
+        _countedRuns.Clear();
     }
 
-    // Parses every finished run in the current save profile's run history, then writes the test output files into that
+    // Parses every finished run in the current save profile's run history, then writes the stats as JSON files into that
     // profile's TrackTheSpire folder (next to the relic stats history folder).
     // Must run after the game picks a save profile and after Reset + the Populate methods (see InitializationPatch).
     public static void Extract()
     {
         string historyPath = Path.Combine(RunStatsLog.ProfileSavesDir, RunHistoryDirName);
-        
+
         if (Directory.Exists(historyPath))
         {
             string[] runFiles = Directory.GetFiles(historyPath, "*.run"); // store this profile's run files
 
             foreach (string runFile in runFiles)
             {
-                CardStats(runFile);
-                RelicStats(runFile);
-                EventStats(runFile);
-                AncientStats(runFile);
+                try
+                {
+                    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(runFile));
+                    CountRun(document.RootElement);
+                }
+                catch (Exception e)
+                {
+                    // One unreadable run shouldn't lose the stats from every other run
+                    MainFile.Logger.Warn($"Skipped run file {Path.GetFileName(runFile)} in the pick rate stats: {e.Message}");
+                }
             }
         }
-        AncientCardStats();
+        UpdateStats();
+    }
 
-        //FILE RELATED FUNCTIONS FOR TESTING OUTPUTS
+    // Adds a run that just ended to the stats, like the relic stats are saved when a run ends, so the hover tips and stats
+    // files include it without restarting the game. Called with the run history the game is saving, as the same JSON it
+    // writes to the run's .run file (see RunHistorySavedPatch).
+    public static void AddFinishedRun(string runJson)
+    {
+        using JsonDocument document = JsonDocument.Parse(runJson);
+        if (CountRun(document.RootElement))
+        {
+            UpdateStats();
+        }
+    }
+
+    // Adds one finished run's counts to every stat, unless that run (by its start time, which names its .run file) was
+    // already counted. Returns whether it was counted.
+    private static bool CountRun(JsonElement root)
+    {
+        if (!_countedRuns.Add(root.GetProperty("start_time").GetInt64()))
+        {
+            return false;
+        }
+
+        RunInfo run = ReadRunInfo(root);
+        CharacterStats(run);
+        CardStats(run);
+        RelicStats(run);
+        EventStats(run);
+        AncientStats(run);
+        return true;
+    }
+
+    // Recomputes the stats that are copied from others (they overwrite, so this can run after every added run), then
+    // rewrites the stats files
+    private static void UpdateStats()
+    {
+        AncientCardStats();
+        StarterCardStats();
+
         Directory.CreateDirectory(RunStatsLog.StatsDir);
-        CardStatsFile();
-        RelicStatsFile();
-        
-        PrintAncientDictionary();
-        
-        InitialEventPickRates();
-        PrintEventDictionary();
-        CardStatsTester();
+        WriteStatsFiles();
     }
 
 private static string StatsFilePath(string fileName) => Path.Combine(RunStatsLog.StatsDir, fileName);
 
+// The kind of run a .run file is, and its local player. Categorized from the same fields as the current run (RunKind.Of).
+private static RunInfo ReadRunInfo(JsonElement root)
+{
+    JsonElement players = root.GetProperty("players");
+
+    GameMode gameMode = Enum.TryParse(root.GetProperty("game_mode").GetString(), ignoreCase: true, out GameMode mode) ? mode : GameMode.None;
+    // Older run files leave is_custom_game out
+    bool isCustomGame = root.TryGetProperty("is_custom_game", out JsonElement custom) && custom.GetBoolean();
+    int ascension = root.GetProperty("ascension").GetInt32();
+    RunKind kind = new RunKind(players.GetArrayLength() > 1, RunKind.ModeOf(gameMode, isCustomGame, ascension));
+
+    JsonElement localPlayer = LocalPlayer(root, players);
+    return new RunInfo(root, kind, root.GetProperty("win").GetBoolean(), localPlayer.GetProperty("id").GetUInt64(), localPlayer);
+}
+
+// The player on this machine: the only player in singleplayer. In multiplayer it's found the way the run history screen
+// finds it (NRunHistory), which also falls back to the first player if this machine's player isn't in the run.
+private static JsonElement LocalPlayer(JsonElement root, JsonElement players)
+{
+    if (players.GetArrayLength() > 1 &&
+        Enum.TryParse(root.GetProperty("platform_type").GetString(), ignoreCase: true, out PlatformType platform) &&
+        LocalPlayerId(platform) is ulong localId)
+    {
+        foreach (JsonElement player in players.EnumerateArray())
+        {
+            if (player.GetProperty("id").GetUInt64() == localId)
+            {
+                return player;
+            }
+        }
+    }
+
+    return players[0];
+}
+
+private static ulong? LocalPlayerId(PlatformType platform)
+{
+    if (!_localPlayerIds.TryGetValue(platform, out ulong? id))
+    {
+        try
+        {
+            id = PlatformUtil.GetLocalPlayerId(platform);
+        }
+        catch (Exception e)
+        {
+            MainFile.Logger.Warn($"Couldn't get this machine's {platform} player id, so multiplayer runs use their first player's stats: {e.Message}");
+            id = null;
+        }
+        _localPlayerIds[platform] = id;
+    }
+    return id;
+}
+
+// The local player's entry in a map point's player_stats, which has one entry per player
+private static bool TryGetLocalPlayerStats(JsonElement mapPoint, RunInfo run, out JsonElement playerStats)
+{
+    if (mapPoint.TryGetProperty("player_stats", out JsonElement allPlayerStats))
+    {
+        foreach (JsonElement stats in allPlayerStats.EnumerateArray())
+        {
+            if (stats.TryGetProperty("player_id", out JsonElement playerId) && playerId.GetUInt64() == run.LocalPlayerId)
+            {
+                playerStats = stats;
+                return true;
+            }
+        }
+    }
+
+    playerStats = default;
+    return false;
+}
+
 // Fills up card dictionary with every non-starter/curse cards
 public static void CardPopulate()
 {
-    
+
     foreach (CardModel card in ModelDb.AllCards)
     {
-        _cards.Add(card.Id.ToString(), (new Stats{Offered = 0, Picked = 0, Wins = 0, Losses = 0}, card.Rarity));
+        _cards.Add(card.Id.ToString(), (new CategorizedStats(), card.Rarity));
     }
-    
+
 }
-    
-// Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked
-private static void CardStats(string path)
+
+// Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked.
+// Cards gained as copies of deck cards (Reflections' Shatter, the Clone enchantment's rest site option, Bing Bong) or as a
+// stolen card given back (Thieving Hopper) aren't picks, so they're left out (see GetIgnoredGain).
+private static void CardStats(RunInfo run)
 {
-    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+    JsonElement history = run.Root.GetProperty("map_point_history");
+    bool hasBingBong = HasRelic(run.LocalPlayer, "RELIC.BING_BONG");
 
-    JsonElement root = document.RootElement;
+    // The ignored copies by the floor they were added on, so they can be left out of the final deck too (see
+    // IsIgnoredDuplicate), and every other card gained, which may be the original a copy was made from
+    HashSet<(string Card, int Floor)> duplicatesGained = new HashSet<(string Card, int Floor)>();
+    HashSet<(string Card, int Floor)> othersGained = new HashSet<(string Card, int Floor)>();
 
-    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
-    {
-        return;
-    }
-
-    bool won = root.GetProperty("win").GetBoolean();
-
-    JsonElement history = root.GetProperty("map_point_history");
+    // The game's floor number: map points counted across the whole run, like floor_added_to_deck
+    int floor = 0;
 
     // Process card offers and picks
     foreach (JsonElement act in history.EnumerateArray())
     {
         foreach (JsonElement mapPoint in act.EnumerateArray())
         {
+            floor++;
+
             if (mapPoint.GetProperty("map_point_type").GetString() == "shop")
             {
                 continue;
             }
 
-            JsonElement playerStats = mapPoint.GetProperty("player_stats");
-
-            foreach (JsonElement player in playerStats.EnumerateArray())
+            if (!TryGetLocalPlayerStats(mapPoint, run, out JsonElement player))
             {
-                // Track cards already counted as offered at this map point
-                HashSet<string> offeredCards = new HashSet<string>();
+                continue;
+            }
 
-                // Count cards offered through card choices
-                if (player.TryGetProperty("card_choices", out JsonElement cardChoices))
+            bool shatter = HasEventChoice(player, "REFLECTIONS.pages.INITIAL.options.SHATTER");
+            bool cloneRestSite = HasRestSiteChoice(player, "CLONE");
+            bool thievingHopper = HasEncounter(mapPoint, "ENCOUNTER.THIEVING_HOPPER");
+
+            // Track cards already counted as offered at this map point
+            HashSet<string> offeredCards = new HashSet<string>();
+
+            // Count cards offered through card choices
+            if (player.TryGetProperty("card_choices", out JsonElement cardChoices))
+            {
+                foreach (JsonElement choice in cardChoices.EnumerateArray())
                 {
-                    foreach (JsonElement choice in cardChoices.EnumerateArray())
-                    {
-                        string? cardId = choice
-                            .GetProperty("card")
-                            .GetProperty("id")
-                            .GetString();
+                    string? cardId = choice
+                        .GetProperty("card")
+                        .GetProperty("id")
+                        .GetString();
 
-                        if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
-                        {
-                            
-                            cardData.Stats.Offered++;
-                            offeredCards.Add(cardId);
-                        }
+                    if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
+                    {
+
+                        cardData.Stats[run.Kind].Offered++;
+                        offeredCards.Add(cardId);
                     }
                 }
+            }
 
-                // Count cards gained
-                if (player.TryGetProperty("cards_gained", out JsonElement cardsGained))
+            // Count cards gained
+            if (player.TryGetProperty("cards_gained", out JsonElement cardsGained))
+            {
+                foreach (JsonElement card in cardsGained.EnumerateArray())
                 {
-                    foreach (JsonElement card in cardsGained.EnumerateArray())
+                    string? cardId = card.GetProperty("id").GetString();
+
+                    if (cardId == null)
                     {
-                        string? cardId = card.GetProperty("id").GetString();
+                        continue;
+                    }
 
-                        if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
+                    IgnoredGain ignored = GetIgnoredGain(card, floor, shatter, cloneRestSite, thievingHopper, hasBingBong);
+                    if (ignored == IgnoredGain.Duplicate)
+                    {
+                        duplicatesGained.Add((cardId, floor));
+                        continue;
+                    }
+
+                    othersGained.Add((cardId, floor));
+                    if (ignored == IgnoredGain.ReturnedStolenCard)
+                    {
+                        continue;
+                    }
+
+                    if (_cards.TryGetValue(cardId, out var cardData))
+                    {
+                        // Only increment Offered if it wasn't already counted
+                        if (offeredCards.Add(cardId))
                         {
-                            // Only increment Offered if it wasn't already counted
-                            if (offeredCards.Add(cardId))
-                            {
-                                cardData.Stats.Offered++;
-                            }
-
-                            cardData.Stats.Picked++;
+                            cardData.Stats[run.Kind].Offered++;
                         }
+
+                        cardData.Stats[run.Kind].Picked++;
                     }
                 }
             }
@@ -161,208 +322,275 @@ private static void CardStats(string path)
     }
 
     // Process final deck for wins and losses
-    JsonElement players = root.GetProperty("players");
+    if (!run.LocalPlayer.TryGetProperty("deck", out JsonElement deck))
+    {
+        return;
+    }
 
     HashSet<string> cardsInDeck = new HashSet<string>();
 
-    foreach (JsonElement player in players.EnumerateArray())
+    foreach (JsonElement card in deck.EnumerateArray())
     {
-        if (!player.TryGetProperty("deck", out JsonElement deck))
+        string? cardId = card.GetProperty("id").GetString();
+
+        if (cardId == null)
         {
             continue;
         }
 
-        foreach (JsonElement card in deck.EnumerateArray())
+        if (IsIgnoredDuplicate(card, cardId, duplicatesGained, othersGained))
         {
-            string? cardId = card.GetProperty("id").GetString();
+            continue;
+        }
 
-            if (cardId == null)
+        // Only count each card ID once per run
+        if (!cardsInDeck.Add(cardId))
+        {
+            continue;
+        }
+
+        if (_cards.TryGetValue(cardId, out var cardData))
+        {
+            if (run.Won)
             {
-                continue;
+                cardData.Stats[run.Kind].Wins++;
             }
-
-            // Only count each card ID once per run
-            if (!cardsInDeck.Add(cardId))
+            else
             {
-                continue;
-            }
-
-            if (_cards.TryGetValue(cardId, out var cardData))
-            {
-                if (won)
-                {
-                    cardData.Stats.Wins++;
-                }
-                else
-                {
-                    cardData.Stats.Losses++;
-                }
+                cardData.Stats[run.Kind].Losses++;
             }
         }
     }
 }
 
-private static void AncientCardStats()
+// Why a gained card isn't counted as a pick
+private enum IgnoredGain
 {
-    
-    // Neow Cards
-    if (_cards.TryGetValue("CARD.NEOWS_FURY", out var neowsFuryData) && _ancientChoices.TryGetValue("NEOWS_TORMENT.title", out var neowsTormentData))
+    None,
+    // A copy of a card already in the deck
+    Duplicate,
+    // A card Thieving Hopper stole, given back after the fight. It's the original card, so it still counts in the final deck.
+    ReturnedStolenCard
+}
+
+// Copies and stolen cards are the only gains that already have a floor_added_to_deck: the game records a gained card
+// before setting its floor (CardPileCmd.Add), and a copy keeps the floor of the card it was copied from (RunState.CloneCard)
+private static IgnoredGain GetIgnoredGain(JsonElement card, int floor, bool shatter, bool cloneRestSite, bool thievingHopper, bool hasBingBong)
+{
+    if (!card.TryGetProperty("floor_added_to_deck", out JsonElement addedOn))
     {
-        neowsFuryData.Stats.Offered = neowsTormentData.Offered;
-        neowsFuryData.Stats.Picked = neowsTormentData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.ABUNDANCE", out var abundanceData) && _ancientChoices.TryGetValue("DOWSING_ROD.title", out var dowsingData))
-    {
-        abundanceData.Stats.Offered = dowsingData.Offered;
-        abundanceData.Stats.Picked = dowsingData.Picked;
-    }
-    
-    // Archaic Tooth Cards
-    if (_cards.TryGetValue("CARD.DIVINE_SHOT", out var divineShotData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.FOOL", out var toothFoolData))
-    {
-        divineShotData.Stats.Offered =  toothFoolData.Offered;
-        divineShotData.Stats.Picked = toothFoolData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.QUADCAST", out var quadcastData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.DEFECT", out var toothDefectData))
-    {
-        quadcastData.Stats.Offered = toothDefectData.Offered;
-        quadcastData.Stats.Picked = toothDefectData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.SUPPRESS", out var suppressData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.SILENT", out var toothSilentData))
-    {
-        suppressData.Stats.Offered = toothSilentData.Offered;
-        suppressData.Stats.Picked = toothSilentData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.BREAK", out var breakData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD", out var toothIroncladData))
-    {
-        breakData.Stats.Offered = toothIroncladData.Offered;
-        breakData.Stats.Picked = toothIroncladData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.METEOR_SHOWER", out var meteorShowerData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.REGENT", out var toothRegentData))
-    {
-        meteorShowerData.Stats.Offered = toothRegentData.Offered;
-        meteorShowerData.Stats.Picked = toothRegentData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.PROTECTOR", out var protectorData) && _ancientChoices.TryGetValue("ARCHAIC_TOOTH.title_CHARACTER.NECROBINDER", out var toothNecrobinderData))
-    {
-        protectorData.Stats.Offered = toothNecrobinderData.Offered;
-        protectorData.Stats.Picked = toothNecrobinderData.Picked;
-    }
-    
-    // Dharv Cards
-    if (_cards.TryGetValue("CARD.LOST_LUTE", out var lostLuteData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.FOOL", out var dustyTomeFoolData))
-    {
-        lostLuteData.Stats.Offered = dustyTomeFoolData.Offered;
-        lostLuteData.Stats.Picked = dustyTomeFoolData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.BIASED_COGNITION", out var biasCodData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.DEFECT", out var dustyTomeDefectData))
-    {
-        biasCodData.Stats.Offered = dustyTomeDefectData.Offered;
-        biasCodData.Stats.Picked = dustyTomeDefectData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.FORBIDDEN_GRIMOIRE", out var forbiddenGrimoireData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.NECROBINDER", out var dustyTomeNecroData))
-    {
-        forbiddenGrimoireData.Stats.Offered = dustyTomeNecroData.Offered;
-        forbiddenGrimoireData.Stats.Picked = dustyTomeNecroData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.THE_SEALED_THRONE", out var sealedThroneData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.REGENT", out var dustyTomeRegentData))
-    {
-        sealedThroneData.Stats.Offered = dustyTomeRegentData.Offered;
-        sealedThroneData.Stats.Picked = dustyTomeRegentData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.WRAITH_FORM", out var wraithFormData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.SILENT", out var dustyTomeSilentData))
-    {
-        wraithFormData.Stats.Offered = dustyTomeSilentData.Offered;
-        wraithFormData.Stats.Picked = dustyTomeSilentData.Picked;
+        return IgnoredGain.None;
     }
 
-    if (_cards.TryGetValue("CARD.CORRUPTION", out var corruptionData) && _ancientChoices.TryGetValue("DUSTY_TOME.title_CHARACTER.IRONCLAD", out var dustyTomeIroncladData))
+    if (thievingHopper)
     {
-        corruptionData.Stats.Offered = dustyTomeIroncladData.Offered;
-        corruptionData.Stats.Picked = dustyTomeIroncladData.Picked;
+        return IgnoredGain.ReturnedStolenCard;
     }
+
+    if (shatter || cloneRestSite)
+    {
+        return IgnoredGain.Duplicate;
+    }
+
+    // Bing Bong copies each card as it's added, after the card gets this floor. Other copies of earlier cards
+    // (e.g. Dolly's Mirror) are still counted.
+    if (hasBingBong && addedOn.GetInt32() == floor)
+    {
+        return IgnoredGain.Duplicate;
+    }
+
+    return IgnoredGain.None;
+}
+
+// Whether a card in the final deck is one of the ignored copies: one was added on its floor and no other card with its id
+// was. A copy can't be told apart from its original, so if both were added on the same floor (Bing Bong) it counts.
+private static bool IsIgnoredDuplicate(JsonElement card, string cardId, HashSet<(string Card, int Floor)> duplicatesGained, HashSet<(string Card, int Floor)> othersGained)
+{
+    if (!card.TryGetProperty("floor_added_to_deck", out JsonElement addedOn))
+    {
+        return false;
+    }
+
+    int floor = addedOn.GetInt32();
+    return duplicatesGained.Contains((cardId, floor)) && !othersGained.Contains((cardId, floor));
+}
+
+private static bool HasRelic(JsonElement player, string relicId)
+{
+    return player.TryGetProperty("relics", out JsonElement relics) &&
+           relics.EnumerateArray().Any(relic => relic.GetProperty("id").GetString() == relicId);
+}
+
+// Whether the player picked an event option, by the start of its title key
+private static bool HasEventChoice(JsonElement player, string optionKey)
+{
+    return player.TryGetProperty("event_choices", out JsonElement eventChoices) &&
+           eventChoices.EnumerateArray().Any(choice =>
+               choice.TryGetProperty("title", out JsonElement title) &&
+               title.TryGetProperty("key", out JsonElement key) &&
+               key.GetString()?.StartsWith(optionKey) == true);
+}
+
+private static bool HasRestSiteChoice(JsonElement player, string optionId)
+{
+    return player.TryGetProperty("rest_site_choices", out JsonElement choices) &&
+           choices.ValueKind == JsonValueKind.Array &&
+           choices.EnumerateArray().Any(choice => choice.GetString() == optionId);
+}
+
+// Whether a map point's fight was an encounter, by the start of its id
+private static bool HasEncounter(JsonElement mapPoint, string encounterId)
+{
+    return mapPoint.TryGetProperty("rooms", out JsonElement rooms) &&
+           rooms.EnumerateArray().Any(room =>
+               room.TryGetProperty("model_id", out JsonElement modelId) &&
+               modelId.GetString()?.StartsWith(encounterId) == true);
+}
+
+// Fills up character dictionary with every character, and the starter card dictionary with their starting decks
+public static void CharacterPopulate()
+{
+    foreach (CharacterModel character in ModelDb.AllCharacters)
+    {
+        string characterId = character.Id.ToString();
+        _characters.Add(characterId, new CategorizedStats());
+
+        foreach (CardModel card in character.StartingDeck)
+        {
+            _starterCards.TryAdd(card.Id.ToString(), characterId);
+        }
+    }
+}
+
+// Counts the run on the local player's character, and whether it was won
+private static void CharacterStats(RunInfo run)
+{
+    string? characterId = run.LocalPlayer.GetProperty("character").GetString();
+
+    if (characterId == null)
+    {
+        return;
+    }
+
+    if (!_characters.TryGetValue(characterId, out CategorizedStats? characterStats))
+    {
+        characterStats = new CategorizedStats();
+        _characters.Add(characterId, characterStats);
+    }
+
+    Stats stats = characterStats[run.Kind];
+    stats.Picked++;
+
+    if (run.Won)
+    {
+        stats.Wins++;
+    }
+    else
+    {
+        stats.Losses++;
+    }
+}
+
+// Starter cards aren't picked, every run on their character starts with them, so their stats are the character's: picked
+// in every run on it (a 100% pick rate), with the character's win rate
+private static void StarterCardStats()
+{
+    foreach (var (cardId, characterId) in _starterCards)
+    {
+        if (!_cards.TryGetValue(cardId, out var cardData) || !_characters.TryGetValue(characterId, out CategorizedStats? characterStats))
+        {
+            continue;
+        }
+
+        foreach (RunKind kind in RunKind.AllKinds)
+        {
+            Stats card = cardData.Stats[kind];
+            Stats character = characterStats[kind];
+            card.Offered = character.Picked;
+            card.Picked = character.Picked;
+            card.Wins = character.Wins;
+            card.Losses = character.Losses;
+        }
+    }
+}
+
+// Given a character id (e.g. "CHARACTER.IRONCLAD") return its winrate in a category, formatted for a hover tip
+public static string GetFormattedCharacterStats(string characterId, StatCategory category)
+{
+    Stats stats = _characters.TryGetValue(characterId, out CategorizedStats? characterStats) ? characterStats.Sum(category) : new Stats();
+    return FormatCategory(category) + FormatRate("Win rate", stats.Wins, stats.Wins + stats.Losses);
+}
+
+// Cards that only come from an ancient's choice, so they're offered and picked whenever that choice is
+private static readonly (string Card, string AncientChoice)[] _ancientCards =
+{
+    // Neow Cards
+    ("CARD.NEOWS_FURY", "NEOWS_TORMENT.title"),
+    ("CARD.ABUNDANCE", "DOWSING_ROD.title"),
+
+    // Archaic Tooth Cards
+    ("CARD.DIVINE_SHOT", "ARCHAIC_TOOTH.title_CHARACTER.FOOL"),
+    ("CARD.QUADCAST", "ARCHAIC_TOOTH.title_CHARACTER.DEFECT"),
+    ("CARD.SUPPRESS", "ARCHAIC_TOOTH.title_CHARACTER.SILENT"),
+    ("CARD.BREAK", "ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD"),
+    ("CARD.METEOR_SHOWER", "ARCHAIC_TOOTH.title_CHARACTER.REGENT"),
+    ("CARD.PROTECTOR", "ARCHAIC_TOOTH.title_CHARACTER.NECROBINDER"),
+
+    // Dharv Cards
+    ("CARD.LOST_LUTE", "DUSTY_TOME.title_CHARACTER.FOOL"),
+    ("CARD.BIASED_COGNITION", "DUSTY_TOME.title_CHARACTER.DEFECT"),
+    ("CARD.FORBIDDEN_GRIMOIRE", "DUSTY_TOME.title_CHARACTER.NECROBINDER"),
+    ("CARD.THE_SEALED_THRONE", "DUSTY_TOME.title_CHARACTER.REGENT"),
+    ("CARD.WRAITH_FORM", "DUSTY_TOME.title_CHARACTER.SILENT"),
+    ("CARD.CORRUPTION", "DUSTY_TOME.title_CHARACTER.IRONCLAD"),
 
     // Tezcatara Card
-    if (_cards.TryGetValue("CARD.BRIGHTEST_FLAME", out var brighestFlameData) && _ancientChoices.TryGetValue("STORYBOOK.title", out var storyBookData))
-    {
-        brighestFlameData.Stats.Offered = storyBookData.Offered;
-        brighestFlameData.Stats.Picked = storyBookData.Picked;
-    }
-    
+    ("CARD.BRIGHTEST_FLAME", "STORYBOOK.title"),
+
     // Pael Card
-    if (_cards.TryGetValue("CARD.RELAX", out var relaxData) && _ancientChoices.TryGetValue("PAELS_HORN.title", out var paelsHornData))
-    {
-        relaxData.Stats.Offered = paelsHornData.Offered;
-        relaxData.Stats.Picked = paelsHornData.Picked;
-    }
+    ("CARD.RELAX", "PAELS_HORN.title"),
 
     // Vakuu Cards
-    if (_cards.TryGetValue("CARD.WISH", out var wishData) && _ancientChoices.TryGetValue("SERE_TALON.title", out var searTalonData))
-    {
-        wishData.Stats.Offered = searTalonData.Offered;
-        wishData.Stats.Picked = searTalonData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.APPARITION", out var apparitionData) && _ancientChoices.TryGetValue("DISTINGUISHED_CAPE.title", out var distinguishedCapeData))
-    {
-        apparitionData.Stats.Offered = distinguishedCapeData.Offered;
-        apparitionData.Stats.Picked = distinguishedCapeData.Picked;
-    }
-    
+    ("CARD.WISH", "SERE_TALON.title"),
+    ("CARD.APPARITION", "DISTINGUISHED_CAPE.title"),
+
     // Nonupeipe Card
-    if (_cards.TryGetValue("CARD.APOTHEOSIS", out var apotheosisData) && _ancientChoices.TryGetValue("JEWELRY_BOX.title", out var jewelryBoxData))
-    {
-        apotheosisData.Stats.Offered = jewelryBoxData.Offered;
-        apotheosisData.Stats.Picked = jewelryBoxData.Picked;
-    }
-    
+    ("CARD.APOTHEOSIS", "JEWELRY_BOX.title"),
+
     // Tanx Cards
-    if (_cards.TryGetValue("CARD.MAUL", out var maulData) && _ancientChoices.TryGetValue("CLAWS.title", out var clawsData))
-    {
-        maulData.Stats.Offered = clawsData.Offered;
-        maulData.Stats.Picked = clawsData.Picked;
-    }
-    if (_cards.TryGetValue("CARD.WHISTLE", out var whistleData) && _ancientChoices.TryGetValue("TANXS_WHISTLE.title", out var tanxsWhistleData))
-    {
-        whistleData.Stats.Offered = tanxsWhistleData.Offered;
-        whistleData.Stats.Picked = tanxsWhistleData.Picked;
-    }
-    
-    
-    
-}
-    
-// Test file that lists every card name and their associated stats
-private static void CardStatsFile()
+    ("CARD.MAUL", "CLAWS.title"),
+    ("CARD.WHISTLE", "TANXS_WHISTLE.title"),
+};
+
+private static void AncientCardStats()
 {
-    string path = StatsFilePath("sts2_mod_test_cards_picked.txt"); // test file
-    File.WriteAllText(path, "");
-    
-    foreach (KeyValuePair<String, (Stats Stats, CardRarity Rarity)> kvp in _cards)
+    foreach (var (card, ancientChoice) in _ancientCards)
     {
-        File.AppendAllText(path, kvp.Key + " | Rarity: " + kvp.Value.Rarity + " | " + kvp.Value.Stats.Offered + " | " + kvp.Value.Stats.Picked + " | " + kvp.Value.Stats.Wins + " | " + kvp.Value.Stats.Losses + "\n");
+        if (!_cards.TryGetValue(card, out var cardData) || !_ancientChoices.TryGetValue(ancientChoice, out CategorizedStats? choiceStats))
+        {
+            continue;
+        }
+
+        foreach (RunKind kind in RunKind.AllKinds)
+        {
+            cardData.Stats[kind].Offered = choiceStats[kind].Offered;
+            cardData.Stats[kind].Picked = choiceStats[kind].Picked;
+        }
     }
 }
-    
-// Given a card return its pickrate
-public static double CardPickRate(CardModel card)
-{
-    return (1.0 * _cards[card.Id.ToString()].Stats.Picked)/_cards[card.Id.ToString()].Stats.Offered;
-}
 
-// currently the issue is the card formatting function uses the stats of the card themselves 
-
-// Given a card return its winrate
-public static double CardWinRate(CardModel card)
-{
-    return (1.0 * _cards[card.Id.ToString()].Stats.Wins)/(_cards[card.Id.ToString()].Stats.Wins + _cards[card.Id.ToString()].Stats.Losses);
-}
-
-// Given a card return its pickrate and winrate formatted for a hover tip, one stat per line
-public static string GetFormattedCardStats(CardModel card)
+// Given a card return its pickrate and winrate in a category, formatted for a hover tip
+public static string GetFormattedCardStats(CardModel card, StatCategory category)
 {
     // Cards with no data show N/A, since the rates have no samples
-    Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats : new Stats();
-    return FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
+    Stats stats = _cards.TryGetValue(card.Id.ToString(), out var cardData) ? cardData.Stats.Sum(category) : new Stats();
+    return FormatCategory(category) + FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
+}
+
+// The category a hover tip's stats are from, as its first line, e.g. "[A0-A8 singleplayer]"
+private static string FormatCategory(StatCategory category)
+{
+    return $"[{category.Label}]".EscapeBbcodeTags() + "\n";
 }
 
 // Formats a pick rate and a win rate for a hover tip, one stat per line
@@ -378,219 +606,144 @@ private static string FormatRate(string label, int count, int total)
     return $"{label}: [blue]{rate}[/blue] ({count}/{total})";
 }
 
-// Test file that lists every card and their associated pick and winrates
-public static void CardStatsTester()
-{
-    string path = StatsFilePath("sts2_mod_test_cards_stats.txt"); // test file
-    File.WriteAllText(path, "");
-    foreach (CardModel card in ModelDb.AllCards)
-    {
-        string cardName = (card.Id.ToString());
-
-        if (_cards.ContainsKey(cardName))
-        { 
-            File.AppendAllText(path, cardName + " | Pickrate: " + CardPickRate(card) + " | Winrate: " + CardWinRate(card) + "\n");
-        }
-        
-    }
-}
-    
 // Fills up card dictionary with every relic
 public static void RelicPopulate()
 {
     foreach (RelicModel relic in ModelDb.AllRelics)
     {
-        _relics.Add(relic.Id.ToString(), new Stats{Offered = 0, Picked = 0});
+        _relics.Add(relic.Id.ToString(), new CategorizedStats());
     }
-    
+
 }
 
-// Parses through individual run file and updates relic dictionary if a relic is offered
-// remaining relic stat implementation not complete yet
-
-private static void RelicStats(string path)
+// Parses through individual run file and updates relic dictionary with the relics the local player ended the run with
+private static void RelicStats(RunInfo run)
 {
-    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-
-    JsonElement root = document.RootElement;
-    
-    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
+    if (!run.LocalPlayer.TryGetProperty("relics", out JsonElement relics))
     {
         return;
     }
 
-    bool won = root.GetProperty("win").GetBoolean();
-    
-    JsonElement players = root.GetProperty("players");
-
-    foreach (JsonElement player in players.EnumerateArray())
+    foreach (JsonElement relic in relics.EnumerateArray())
     {
-        if (!player.TryGetProperty("relics", out JsonElement relics))
+        string? relicId = relic.GetProperty("id").GetString();
+
+        if (relicId == null)
         {
             continue;
         }
 
-        foreach (JsonElement relic in relics.EnumerateArray())
+        if (!_relics.TryGetValue(relicId, out CategorizedStats? relicStats))
         {
-            string? relicId = relic.GetProperty("id").GetString();
+            relicStats = new CategorizedStats();
+            _relics.Add(relicId, relicStats);
+        }
 
-            if (relicId == null)
-            {
-                continue;
-            }
-            
-            if (!_relics.ContainsKey(relicId))
-            {
-                _relics.Add(relicId, new Stats());
-            }
-            
-            _relics[relicId].Picked++;
+        Stats stats = relicStats[run.Kind];
+        stats.Picked++;
 
-            if (won)
-            {
-                _relics[relicId].Wins++;
-            }
-            else
-            {
-                _relics[relicId].Losses++;
-            }
+        if (run.Won)
+        {
+            stats.Wins++;
+        }
+        else
+        {
+            stats.Losses++;
         }
     }
 }
-    
-public static double RelicWinRate(RelicModel relic)
+
+// Given a relic return its winrate in a category, formatted for a hover tip
+public static string GetFormattedRelicStats(RelicModel relic, StatCategory category)
 {
-    return (1.0 * _relics[relic.Id.ToString()].Wins)/(_relics[relic.Id.ToString()].Wins + _relics[relic.Id.ToString()].Losses);
+    Stats stats = _relics.TryGetValue(relic.Id.ToString(), out CategorizedStats? relicStats) ? relicStats.Sum(category) : new Stats();
+    return FormatCategory(category) + FormatRate("Win rate", stats.Wins, stats.Wins + stats.Losses);
 }
 
-// Given a relic return its winrate formatted for a hover tip
-public static string GetFormattedRelicStats(RelicModel relic)
-{
-    Stats stats = _relics.TryGetValue(relic.Id.ToString(), out Stats? relicStats) ? relicStats : new Stats();
-    return FormatRate("Win rate", stats.Wins, stats.Wins + stats.Losses);
-}
-
-
-// Test file that lists every relic 
-private static void RelicStatsFile()
-{
-    string path = StatsFilePath("sts2_mod_test_relics_picked.txt"); // test file
-    File.WriteAllText(path, "");
-    
-    foreach (RelicModel relic in ModelDb.AllRelics)
-    {
-        string relicName = (relic.Id.ToString());
-
-        if (_relics.ContainsKey(relicName))
-        { 
-            Stats relicStats = _relics[relicName];
-            File.AppendAllText(path, relicName + " | Wins: " + relicStats.Wins + " | Losses: " + relicStats.Losses + " | Winrate: " + RelicWinRate(relic) + "\n");
-        }
-        
-    }
-}
-    
 // Fills up event dictionary with every event
 public static void EventPopulate()
 {
-    
+
     foreach (EventModel eve in ModelDb.AllEvents)
     {
-            _events.Add(eve.Id.ToString(), ([], [], []));
+            _events.Add(eve.Id.ToString(), new Dictionary<String, CategorizedStats>());
     }
 }
 
     // Parse through individual run file and tracks event choices
     // if the event choice is not in the dictionary it's added
     // if it is, it's stats are updated
-    private static void EventStats(string path)
+    private static void EventStats(RunInfo run)
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        JsonElement history = run.Root.GetProperty("map_point_history");
 
-        JsonElement root = document.RootElement;
-        
-        if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
-        {
-            return;
-        }
 
-        
-        bool won = root.GetProperty("win").GetBoolean();
-        
-        JsonElement history = root.GetProperty("map_point_history");
-        
-        
         foreach (JsonElement act in history.EnumerateArray())
         {
             foreach (JsonElement mapPoint in act.EnumerateArray())
             {
-                if (!mapPoint.TryGetProperty("player_stats", out JsonElement playerStats))
+                if (!TryGetLocalPlayerStats(mapPoint, run, out JsonElement player))
                 {
                     continue;
                 }
-                
-                foreach (JsonElement player in playerStats.EnumerateArray())
+
+                if (!player.TryGetProperty("event_choices", out JsonElement eventChoices))
                 {
-                    if (!player.TryGetProperty("event_choices", out JsonElement eventChoices))
+                    continue;
+                }
+
+                foreach (JsonElement choice in eventChoices.EnumerateArray())
+                {
+                    if (!choice.TryGetProperty("title", out JsonElement title))
                     {
                         continue;
                     }
-                    
-                    foreach (JsonElement choice in eventChoices.EnumerateArray())
+
+                    if (!title.TryGetProperty("table", out JsonElement table) ||
+                        table.GetString() != "events")
                     {
-                        if (!choice.TryGetProperty("title", out JsonElement title))
+                        continue;
+                    }
+
+                    if (!title.TryGetProperty("key", out JsonElement keyElement))
+                    {
+                        continue;
+                    }
+
+                    string? option = keyElement.GetString();
+
+                    if (string.IsNullOrEmpty(option))
+                    {
+                        continue;
+                    }
+
+                    int period = option.IndexOf('.');
+
+                    if (period == -1)
+                    {
+                        continue;
+                    }
+
+                    string eventChoice = "EVENT." + option.Substring(0, period);
+
+                    if (_events.TryGetValue(eventChoice, out var options))
+                    {
+                        if (!options.TryGetValue(option, out CategorizedStats? optionStats))
                         {
-                            continue;
-                        }
-                        
-                        if (!title.TryGetProperty("table", out JsonElement table) ||
-                            table.GetString() != "events")
-                        {
-                            continue;
-                        }
-                        
-                        if (!title.TryGetProperty("key", out JsonElement keyElement))
-                        {
-                            continue;
+                            optionStats = new CategorizedStats();
+                            options.Add(option, optionStats);
                         }
 
-                        string? option = keyElement.GetString();
+                        Stats stats = optionStats[run.Kind];
+                        stats.Picked++;
 
-                        if (string.IsNullOrEmpty(option))
+                        if (run.Won)
                         {
-                            continue;
+                            stats.Wins++;
                         }
-                        
-                        int period = option.IndexOf('.');
-
-                        if (period == -1)
+                        else
                         {
-                            continue;
-                        }
-
-                        string eventChoice = "EVENT." + option.Substring(0, period);
-                        
-                        if (_events.ContainsKey(eventChoice))
-                        {
-                            int optionIndex = _events[eventChoice].Options.IndexOf(option);
-                            
-                            if (optionIndex == -1)
-                            {
-                                _events[eventChoice].Options.Add(option);
-                                _events[eventChoice].Counts.Add(1);
-                                _events[eventChoice].Wins.Add(0);
-
-                                optionIndex = _events[eventChoice].Options.Count - 1;
-                            }
-                            else
-                            {
-                                _events[eventChoice].Counts[optionIndex]++;
-                            }
-                            
-                            if (won)
-                            {
-                                _events[eventChoice].Wins[optionIndex]++;
-                            }
+                            stats.Losses++;
                         }
                     }
                 }
@@ -598,124 +751,54 @@ public static void EventPopulate()
         }
     }
 
-    
-    
-// Tracks the event choices for the initial options
-// * event stat implementation not complete, need to handle further decisions *
-private static void InitialEventPickRates()
+// Given an event option return how many times it could have been picked in a category: the number of times the event
+// was encountered (the picks of its initial options), or for Colossal Flower's deeper pages the number of picks made on
+// that page
+private static int EventPickTotal(string eventName, Dictionary<String, CategorizedStats> options, String choice, StatCategory category)
 {
-
-    foreach (KeyValuePair<String, (List<String>, List<int>, List<int>)> kvp in _events)
-    {
-        string eventName = kvp.Key;
-        var options = kvp.Value.Item1;
-        var counts = kvp.Value.Item2;
-        
-        
-        _events[eventName].Counts.Add(0);
-
-        for (int i = 0; i < options.Count; i++)
-        {
-            if (options[i].Contains("INITIAL"))
-            { 
-                _events[eventName].Counts[^1] += _events[eventName].Counts[i];
-            }
-        }
-
-    }
-}
-    
-// Given an event return the option pickrates
-public static double EventPickRate(string eventName, String choice)
-{
-    int i = _events[eventName].Options.IndexOf(choice);
-    return (1.0 * _events[eventName].Counts[i])/EventPickTotal(eventName, choice);
-}
-
-// Given an event option return how many times it could have been picked: the number of times the event was encountered,
-// or for Colossal Flower's deeper pages the number of picks made on that page
-private static int EventPickTotal(string eventName, String choice)
-{
-    if (eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL"))
-    {
-        return ColossalFlowerPickTotal(eventName, choice);
-    }
-
-    return _events[eventName].Counts[^1];
-}
-
-private static int ColossalFlowerPickTotal(string eventName, String choice)
-{
+    bool deeperFlowerPage = eventName == "EVENT.COLOSSAL_FLOWER" && !choice.Contains("INITIAL");
     int total = 0;
 
-    for (int i = 0; i < _events[eventName].Options.Count; i++)
+    foreach (var (option, optionStats) in options)
     {
-        if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_1") && choice.Contains("pages.REACH_DEEPER_1"))
+        if (deeperFlowerPage ? IsSameColossalFlowerPage(option, choice) : option.Contains("INITIAL"))
         {
-            total += _events[eventName].Counts[i];
-        }
-        if (_events[eventName].Options[i].Contains("pages.REACH_DEEPER_2") && choice.Contains("pages.REACH_DEEPER_2"))
-        {
-            total += _events[eventName].Counts[i];
+            total += optionStats.Sum(category).Picked;
         }
     }
 
     return total;
 }
 
-// Given an event option return the share of runs that were won out of the times it was picked
-public static double EventWinRate(string eventName, String choice)
+private static bool IsSameColossalFlowerPage(String option, String choice)
 {
-    int i = _events[eventName].Options.IndexOf(choice);
-    return (1.0 * _events[eventName].Wins[i])/_events[eventName].Counts[i];
+    return (option.Contains("pages.REACH_DEEPER_1") && choice.Contains("pages.REACH_DEEPER_1")) ||
+           (option.Contains("pages.REACH_DEEPER_2") && choice.Contains("pages.REACH_DEEPER_2"));
 }
 
 // Given an event option's title key as the run history saves it (e.g. "SUNKEN_STATUE.pages.INITIAL.options.GRAB_SWORD.title"),
-// return its pickrate and winrate formatted for a hover tip
-public static string GetFormattedEventStats(string option)
+// return its pickrate and winrate in a category, formatted for a hover tip
+public static string GetFormattedEventStats(string option, StatCategory category)
 {
-    int picked = 0;
+    Stats stats = new Stats();
     int total = 0;
-    int wins = 0;
 
     // The same event EventStats files the option under
     int period = option.IndexOf('.');
     string eventName = period == -1 ? "" : "EVENT." + option.Substring(0, period);
 
-    // Counts only ends with the event's total encounters once InitialEventPickRates has run
-    if (_events.TryGetValue(eventName, out var eventData) && eventData.Counts.Count > eventData.Options.Count)
+    if (_events.TryGetValue(eventName, out var options))
     {
-        total = EventPickTotal(eventName, option);
+        total = EventPickTotal(eventName, options, option, category);
 
-        // Options that were never picked aren't in the list yet
-        int i = eventData.Options.IndexOf(option);
-        if (i != -1)
+        // Options that were never picked aren't in the dictionary yet
+        if (options.TryGetValue(option, out CategorizedStats? optionStats))
         {
-            picked = eventData.Counts[i];
-            wins = eventData.Wins[i];
+            stats = optionStats.Sum(category);
         }
     }
 
-    return FormatPickAndWinRates(picked, total, wins, picked);
-}
-
-
-// Test file that lists every event choice, the number of times it was chosen followed by the total # of times the event has been encountered (stored as sum of initial options)
-private static void PrintEventDictionary()
-{
-    string path = StatsFilePath("sts2_mod_test_events_dictionary.txt"); // test file
-    File.WriteAllText(path, "");
-    
-    foreach (KeyValuePair<String, (List<String> Options, List<int> Counts, List<int> Wins)> kvp in _events)
-    {
-        for (int i = 0; i < kvp.Value.Options.Count; i += 1)
-        {
-            File.AppendAllText(path, kvp.Value.Options[i] + " | Pickrate: " + EventPickRate(kvp.Key, kvp.Value.Options[i]) + " | " +
-                                     kvp.Value.Wins[i] + " | Winrate: " + EventWinRate(kvp.Key, kvp.Value.Options[i]) + "\n");
-            
-        }
-        File.AppendAllText(path, "\n");
-    }
+    return FormatCategory(category) + FormatPickAndWinRates(stats.Picked, total, stats.Wins, stats.Wins + stats.Losses);
 }
 
 private static HashSet<string> _characterSpecificAncients = new HashSet<string>
@@ -734,26 +817,13 @@ private static string AncientChoiceKey(string choiceId, string? character)
         : choiceId;
 }
 
-private static void AncientStats(string path)
+private static void AncientStats(RunInfo run)
 {
-    using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
-
-    JsonElement root = document.RootElement;
-
-    if (!IsSinglePlayerRun(root) || !IsStandard(root) || IsCustom(root))
-    {
-        return;
-    }
-
-    bool won = root.GetProperty("win").GetBoolean();
-
-    JsonElement players = root.GetProperty("players");
-
-    string? character = players[0]
+    string? character = run.LocalPlayer
         .GetProperty("character")
         .GetString();
 
-    JsonElement history = root.GetProperty("map_point_history");
+    JsonElement history = run.Root.GetProperty("map_point_history");
 
     foreach (JsonElement act in history.EnumerateArray())
     {
@@ -764,48 +834,49 @@ private static void AncientStats(string path)
                 continue;
             }
 
-            JsonElement playerStats = mapPoint.GetProperty("player_stats");
-
-            foreach (JsonElement player in playerStats.EnumerateArray())
+            if (!TryGetLocalPlayerStats(mapPoint, run, out JsonElement player))
             {
-                if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
+                continue;
+            }
+
+            if (!player.TryGetProperty("ancient_choice", out JsonElement ancientChoices))
+            {
+                continue;
+            }
+
+            foreach (JsonElement choice in ancientChoices.EnumerateArray())
+            {
+                string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+
+                if (choiceId == null)
                 {
                     continue;
                 }
 
-                foreach (JsonElement choice in ancientChoices.EnumerateArray())
+                string dictionaryKey = AncientChoiceKey(choiceId, character);
+
+                if (!_ancientChoices.TryGetValue(dictionaryKey, out CategorizedStats? choiceStats))
                 {
-                    string? choiceId = choice.GetProperty("title").GetProperty("key").GetString();
+                    choiceStats = new CategorizedStats();
+                    _ancientChoices.Add(dictionaryKey, choiceStats);
+                }
 
-                    if (choiceId == null)
+                Stats stats = choiceStats[run.Kind];
+                stats.Offered++;
+
+                bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
+
+                if (wasChosen)
+                {
+                    stats.Picked++;
+
+                    if (run.Won)
                     {
-                        continue;
+                        stats.Wins++;
                     }
-                    
-                    string dictionaryKey = AncientChoiceKey(choiceId, character);
-
-                    if (!_ancientChoices.TryGetValue(dictionaryKey, out Stats stats))
+                    else
                     {
-                        stats = new Stats();
-                        _ancientChoices.Add(dictionaryKey, stats);
-                    }
-
-                    stats.Offered++;
-
-                    bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
-
-                    if (wasChosen)
-                    {
-                        stats.Picked++;
-
-                        if (won)
-                        {
-                            stats.Wins++;
-                        }
-                        else
-                        {
-                            stats.Losses++;
-                        }
+                        stats.Losses++;
                     }
                 }
             }
@@ -813,75 +884,119 @@ private static void AncientStats(string path)
     }
 }
 
-
-
-
-private static void PrintAncientDictionary()
-{
-string path = StatsFilePath("sts2_mod_test_ancient_dictionary.txt"); // test file
-File.WriteAllText(path, "");
-    
-foreach (KeyValuePair<String, Stats> kvp in _ancientChoices)
-{
-    File.AppendAllText(path, kvp.Key + " | " + kvp.Value.Offered + " | " + kvp.Value.Picked + " | " + AncientPickRate(kvp.Key) + " | " + kvp.Value.Wins + " | " + kvp.Value.Losses + " | " + AncientWinRate(kvp.Key) + "\n");
-}
-}
-
-// Given a card return its pickrate
-public static double AncientPickRate(String ancientChoice)
-{
-    if (!_ancientChoices.TryGetValue(ancientChoice, out Stats stats))
-    {
-        return 0.0;
-    }
-
-    if (stats.Offered == 0)
-    {
-        return 0.0;
-    }
-
-    return (double)stats.Picked / stats.Offered;
-}
-
-// Given a card return its winrate
-public static double AncientWinRate(String ancientChoice)
-{
-    
-    return (1.0 * _ancientChoices[ancientChoice].Wins)/(_ancientChoices[ancientChoice].Wins + _ancientChoices[ancientChoice].Losses);
-}
-
 // Given an ancient option's title key and the character choosing it (e.g. "CHARACTER.IRONCLAD"), return its pickrate and
-// winrate formatted for a hover tip
-public static string GetFormattedAncientStats(string choiceId, string? character)
+// winrate in a category, formatted for a hover tip
+public static string GetFormattedAncientStats(string choiceId, string? character, StatCategory category)
 {
-    Stats stats = _ancientChoices.TryGetValue(AncientChoiceKey(choiceId, character), out Stats? choiceStats) ? choiceStats : new Stats();
-    return FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
+    Stats stats = _ancientChoices.TryGetValue(AncientChoiceKey(choiceId, character), out CategorizedStats? choiceStats) ? choiceStats.Sum(category) : new Stats();
+    return FormatCategory(category) + FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
 }
 
 
-
-private static bool IsSinglePlayerRun(JsonElement root)
+// Writes every stat to card_stats.json, relic_stats.json, event_stats.json, ancient_stats.json and character_stats.json, each item's stats
+// sectioned by category (see CategorizedJson). Rates go from 0 to 1, and are null when there are no samples.
+private static void WriteStatsFiles()
 {
-    return root.GetProperty("players").GetArrayLength() == 1;
-}
-
-private static bool IsStandard(JsonElement root)
-{
-    return root.GetProperty("game_mode").GetString() == "standard";
-}
-
-private static bool IsCustom(JsonElement root)
-{
-    if (!root.TryGetProperty("is_custom_game", out JsonElement custom))
+    JsonObject cards = new JsonObject();
+    foreach (var (cardId, cardData) in _cards)
     {
-        return false;
+        cards[cardId] = CategorizedJson(category => PickAndWinJson(cardData.Stats.Sum(category)));
     }
-    
-    
-    return root.GetProperty("is_custom_game").GetBoolean();
+    WriteJson("card_stats.json", cards);
+
+    JsonObject relics = new JsonObject();
+    foreach (var (relicId, relicStats) in _relics)
+    {
+        relics[relicId] = CategorizedJson(category => WinJson(relicStats.Sum(category)));
+    }
+    WriteJson("relic_stats.json", relics);
+
+    // Grouped by event, with each picked option's stats
+    JsonObject events = new JsonObject();
+    foreach (var (eventName, options) in _events)
+    {
+        JsonObject eventJson = new JsonObject();
+        foreach (var (option, optionStats) in options)
+        {
+            eventJson[option] = CategorizedJson(category =>
+            {
+                // Sum returns a new Stats, so this doesn't change the stored counts
+                Stats stats = optionStats.Sum(category);
+                stats.Offered = EventPickTotal(eventName, options, option, category);
+                return PickAndWinJson(stats);
+            });
+        }
+        events[eventName] = eventJson;
+    }
+    WriteJson("event_stats.json", events);
+
+    JsonObject ancients = new JsonObject();
+    foreach (var (choiceKey, choiceStats) in _ancientChoices)
+    {
+        ancients[choiceKey] = CategorizedJson(category => PickAndWinJson(choiceStats.Sum(category)));
+    }
+    WriteJson("ancient_stats.json", ancients);
+
+    JsonObject characters = new JsonObject();
+    foreach (var (characterId, characterStats) in _characters)
+    {
+        characters[characterId] = CategorizedJson(category => WinJson(characterStats.Sum(category)));
+    }
+    WriteJson("character_stats.json", characters);
 }
 
-    
+// One item's stats in every category: all runs in total, then singleplayer and multiplayer runs, each in total and by
+// game mode
+private static JsonObject CategorizedJson(Func<StatCategory, JsonObject> statsJson)
+{
+    JsonObject json = new JsonObject { ["total"] = statsJson(StatCategory.All) };
 
-    
+    foreach (bool multiplayer in new[] { false, true })
+    {
+        JsonObject section = new JsonObject { ["total"] = statsJson(new StatCategory(multiplayer, null)) };
+        foreach (RunMode mode in Enum.GetValues<RunMode>())
+        {
+            section[RunKind.ModeKey(mode)] = statsJson(new StatCategory(multiplayer, mode));
+        }
+        json[multiplayer ? "multiplayer" : "singleplayer"] = section;
+    }
+
+    return json;
+}
+
+private static JsonObject PickAndWinJson(Stats stats)
+{
+    return new JsonObject
+    {
+        ["offered"] = stats.Offered,
+        ["picked"] = stats.Picked,
+        ["pickrate"] = Rate(stats.Picked, stats.Offered),
+        ["wins"] = stats.Wins,
+        ["losses"] = stats.Losses,
+        ["winrate"] = Rate(stats.Wins, stats.Wins + stats.Losses)
+    };
+}
+
+// Relics aren't offered to pick from here, they only count the runs that ended with them. Characters count every run on them.
+private static JsonObject WinJson(Stats stats)
+{
+    return new JsonObject
+    {
+        ["wins"] = stats.Wins,
+        ["losses"] = stats.Losses,
+        ["winrate"] = Rate(stats.Wins, stats.Wins + stats.Losses)
+    };
+}
+
+private static double? Rate(int count, int total)
+{
+    return total > 0 ? Math.Round((double)count / total, 4) : null;
+}
+
+private static void WriteJson(string fileName, JsonObject json)
+{
+    File.WriteAllText(StatsFilePath(fileName), json.ToJsonString(JsonOptions));
+}
+
+
 }
