@@ -9,7 +9,7 @@ using MegaCrit.Sts2.Core.ValueProps;
 using TrackTheSpire.TrackTheSpireCode.Core;
 
 //Feeds DamageModifierTracker, which counts the damage that relics changing a hit's damage added or prevented
-//(StrikeDummy, MiniatureCannon, PenNib, PaperPhrog, Akabeko, PaperKrane, ConductorsBaton).
+//(StrikeDummy, FakeStrikeDummy, MiniatureCannon, PenNib, PaperPhrog, Akabeko, PaperKrane, ConductorsBaton).
 
 //Hook.ModifyDamage works out a hit's damage, both for real hits and for previews
 [HarmonyPatch(typeof(Hook), nameof(Hook.ModifyDamage))]

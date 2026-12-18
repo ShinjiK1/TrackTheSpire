@@ -42,25 +42,24 @@ public static class StatHoverTip
     }
 
     // The category pick and win rate tips show stats from: the one chosen in the mod config, or with Current Game Mode the
-    // run's own kind (its game mode, singleplayer or multiplayer). Outside a run, and on screens that aren't part of the run
-    // even when opened from the pause menu (see MenuScreenPatch), Current Game Mode shows every run.
+    // run's own kind (its game mode, singleplayer or multiplayer). Filter By Character narrows either one down to the local
+    // player's character. Outside a run, and on screens that aren't part of the run even when opened from the pause menu
+    // (see MenuScreenPatch), Current Game Mode shows every run and there's no character to filter by.
     public static StatCategory CategoryToShow()
     {
-        if (TrackTheSpireConfig.ChosenCategory is { } chosen)
-        {
-            return chosen;
-        }
-
         if (MenuScreenPatch.IsShowingMenuScreen || RunStartedPatch.GetState(RunManager.Instance) is not { } state)
         {
-            return StatCategory.All;
+            return TrackTheSpireConfig.ChosenCategory ?? StatCategory.All;
         }
 
-        return CategoryFor(RunKind.Of(state));
+        StatCategory category = CategoryFor(RunKind.Of(state));
+        return TrackTheSpireConfig.FilterStatsByCharacter
+            ? category with { Character = LocalContext.GetMe(state.Players)?.Character.Id.ToString() }
+            : category;
     }
 
     // The category of the run a character select screen is setting up: its mode and ascension, and whether it's a
-    // multiplayer lobby
+    // multiplayer lobby. Its tips only show character win rates, which don't need filtering by character.
     public static StatCategory CategoryFor(StartRunLobby lobby)
     {
         return CategoryFor(new RunKind(lobby.NetService.Type.IsMultiplayer(), RunKind.ModeOf(lobby.GameMode, lobby.IsCustom, lobby.Ascension)));

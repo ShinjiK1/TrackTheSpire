@@ -13,5 +13,7 @@
   "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerA0ToA8": "Multiplayer A0-A8",
   "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerA9ToA10": "Multiplayer A9-A10",
   "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerDread": "Multiplayer Dread",
-  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerOther": "Multiplayer Other"
+  "TRACKTHESPIRE-STATS_GAME_MODE.MultiplayerOther": "Multiplayer Other",
+  "TRACKTHESPIRE-FILTER_STATS_BY_CHARACTER.title": "Filter pick rate/win rate stats by character",
+  "TRACKTHESPIRE-FILTER_STATS_BY_CHARACTER.hover.desc": "When on, pick rates and win rates only count runs played on the same character as the current run. This applies on top of the game mode chosen above. The card library, relic collection and run history always show stats from every character."
 }

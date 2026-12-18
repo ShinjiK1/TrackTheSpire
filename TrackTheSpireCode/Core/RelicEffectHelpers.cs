@@ -62,6 +62,13 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
             return CardsThatWouldBeDrawn(player, (int)count + extraCards, true) - CardsThatWouldBeDrawn(player, (int)count, true);
         }
 
+        // How many of these cards CardCmd.Upgrade would actually upgrade: it skips cards that can't be upgraded (any further),
+        // and does nothing once combat is ending
+        public static int CardsThatWouldBeUpgraded(IEnumerable<CardModel> cards)
+        {
+            return CombatManager.Instance.IsEnding ? 0 : cards.Count(card => card.IsUpgradable);
+        }
+
         // A card's current energy and star cost, including every cost modifier.
         // Cards without a cost (e.g. unplayable cards, or no star cost) have a negative cost, which counts as 0.
         public static (int energy, int stars) GetCardCost(CardModel card)

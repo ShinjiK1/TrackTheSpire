@@ -22,13 +22,17 @@ public enum GameModeOption
 }
 
 // TrackTheSpire's tab in BaseLib's mod config screen, registered in MainFile. BaseLib builds a row for each static
-// property (a dropdown for an enum), labelled from localization/eng/settings_ui.json (TRACKTHESPIRE-<PROPERTY_NAME>.title,
+// property (a dropdown for an enum, a checkbox for a bool), labelled from localization/eng/settings_ui.json (TRACKTHESPIRE-<PROPERTY_NAME>.title,
 // .hover.desc), and saves them to mod_configs/TrackTheSpire.cfg in the game's user data folder.
 public class TrackTheSpireConfig : SimpleModConfig
 {
     // Which runs the pick and win rate tips show stats from (see StatHoverTip.CategoryToShow)
     [ConfigHoverTip]
     public static GameModeOption StatsGameMode { get; set; } = GameModeOption.CurrentGameMode;
+
+    // Whether those tips only show stats from runs on the current run's character, on top of the game mode chosen above
+    [ConfigHoverTip]
+    public static bool FilterStatsByCharacter { get; set; } = false;
 
     // The category chosen in the dropdown, shown everywhere, or null for Current Game Mode (which follows the run)
     public static StatCategory? ChosenCategory => StatsGameMode switch

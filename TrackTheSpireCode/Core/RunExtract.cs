@@ -5,7 +5,6 @@ using MegaCrit.Sts2.Core.Platform;
 using MegaCrit.Sts2.Core.Runs;
 using TrackTheSpire.TrackTheSpireCode.Core;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 
 namespace TrackTheSpire.TrackTheSpireCode;
@@ -34,9 +33,10 @@ public static class RunExtract
     // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
     private const string RunHistoryDirName = "history";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonWriterOptions JsonOptions = new() { Indented = true };
 
-    // Every stat is counted separately for each kind of run (see CategorizedStats), so the hover tips can show any category
+    // Every stat is counted separately for each character and kind of run (see CategorizedStats), so the hover tips can show
+    // any category
     private static Dictionary<String, (CategorizedStats Stats, CardRarity Rarity)> _cards = new Dictionary<String, (CategorizedStats Stats, CardRarity Rarity)>();
     private static Dictionary<String, CategorizedStats> _relics = new Dictionary<String, CategorizedStats>();
     // Event id -> the stats of each of its options that's been picked, by the option's title key
@@ -52,8 +52,9 @@ public static class RunExtract
     private static Dictionary<PlatformType, ulong?> _localPlayerIds = new Dictionary<PlatformType, ulong?>();
 
     // What the stats need from one run file. Only the local player's choices, deck and relics are counted: the player
-    // playing on this machine, which in multiplayer is one of several players in the file.
-    private readonly record struct RunInfo(JsonElement Root, RunKind Kind, bool Won, ulong LocalPlayerId, JsonElement LocalPlayer);
+    // playing on this machine, which in multiplayer is one of several players in the file. Character is that player's
+    // character id, e.g. "CHARACTER.IRONCLAD".
+    private readonly record struct RunInfo(JsonElement Root, RunKind Kind, string Character, bool Won, ulong LocalPlayerId, JsonElement LocalPlayer);
 
     // Clears every stat, so they can be rebuilt from a different save profile's runs
     public static void Reset()
@@ -151,7 +152,8 @@ private static RunInfo ReadRunInfo(JsonElement root)
     RunKind kind = new RunKind(players.GetArrayLength() > 1, RunKind.ModeOf(gameMode, isCustomGame, ascension));
 
     JsonElement localPlayer = LocalPlayer(root, players);
-    return new RunInfo(root, kind, root.GetProperty("win").GetBoolean(), localPlayer.GetProperty("id").GetUInt64(), localPlayer);
+    string character = localPlayer.GetProperty("character").GetString() ?? throw new InvalidDataException("The local player has no character");
+    return new RunInfo(root, kind, character, root.GetProperty("win").GetBoolean(), localPlayer.GetProperty("id").GetUInt64(), localPlayer);
 }
 
 // The player on this machine: the only player in singleplayer. In multiplayer it's found the way the run history screen
@@ -275,7 +277,7 @@ private static void CardStats(RunInfo run)
                     if (cardId != null && _cards.TryGetValue(cardId, out var cardData))
                     {
 
-                        cardData.Stats[run.Kind].Offered++;
+                        cardData.Stats[run.Character, run.Kind].Offered++;
                         offeredCards.Add(cardId);
                     }
                 }
@@ -311,10 +313,10 @@ private static void CardStats(RunInfo run)
                         // Only increment Offered if it wasn't already counted
                         if (offeredCards.Add(cardId))
                         {
-                            cardData.Stats[run.Kind].Offered++;
+                            cardData.Stats[run.Character, run.Kind].Offered++;
                         }
 
-                        cardData.Stats[run.Kind].Picked++;
+                        cardData.Stats[run.Character, run.Kind].Picked++;
                     }
                 }
             }
@@ -353,11 +355,11 @@ private static void CardStats(RunInfo run)
         {
             if (run.Won)
             {
-                cardData.Stats[run.Kind].Wins++;
+                cardData.Stats[run.Character, run.Kind].Wins++;
             }
             else
             {
-                cardData.Stats[run.Kind].Losses++;
+                cardData.Stats[run.Character, run.Kind].Losses++;
             }
         }
     }
@@ -465,20 +467,15 @@ public static void CharacterPopulate()
 // Counts the run on the local player's character, and whether it was won
 private static void CharacterStats(RunInfo run)
 {
-    string? characterId = run.LocalPlayer.GetProperty("character").GetString();
-
-    if (characterId == null)
-    {
-        return;
-    }
-
-    if (!_characters.TryGetValue(characterId, out CategorizedStats? characterStats))
+    if (!_characters.TryGetValue(run.Character, out CategorizedStats? characterStats))
     {
         characterStats = new CategorizedStats();
-        _characters.Add(characterId, characterStats);
+        _characters.Add(run.Character, characterStats);
     }
 
-    Stats stats = characterStats[run.Kind];
+    Stats stats = characterStats[run.Character, run.Kind];
+    // Characters aren't offered to pick from, so every run on one counts as both (a 100% pick rate for its starter cards)
+    stats.Offered++;
     stats.Picked++;
 
     if (run.Won)
@@ -492,7 +489,7 @@ private static void CharacterStats(RunInfo run)
 }
 
 // Starter cards aren't picked, every run on their character starts with them, so their stats are the character's: picked
-// in every run on it (a 100% pick rate), with the character's win rate
+// in every run on it (a 100% pick rate), with the character's win rate. They have no stats for other characters.
 private static void StarterCardStats()
 {
     foreach (var (cardId, characterId) in _starterCards)
@@ -502,21 +499,15 @@ private static void StarterCardStats()
             continue;
         }
 
-        foreach (RunKind kind in RunKind.AllKinds)
-        {
-            Stats card = cardData.Stats[kind];
-            Stats character = characterStats[kind];
-            card.Offered = character.Picked;
-            card.Picked = character.Picked;
-            card.Wins = character.Wins;
-            card.Losses = character.Losses;
-        }
+        cardData.Stats.CopyFrom(characterStats);
     }
 }
 
 // Given a character id (e.g. "CHARACTER.IRONCLAD") return its winrate in a category, formatted for a hover tip
 public static string GetFormattedCharacterStats(string characterId, StatCategory category)
 {
+    // These are already only this character's runs, so filtering by character would change nothing but the tip's first line
+    category = category with { Character = null };
     Stats stats = _characters.TryGetValue(characterId, out CategorizedStats? characterStats) ? characterStats.Sum(category) : new Stats();
     return FormatCategory(category) + FormatRate("Win rate", stats.Wins, stats.Wins + stats.Losses);
 }
@@ -571,10 +562,15 @@ private static void AncientCardStats()
             continue;
         }
 
-        foreach (RunKind kind in RunKind.AllKinds)
+        foreach (string character in cardData.Stats.Characters.Union(choiceStats.Characters).ToList())
         {
-            cardData.Stats[kind].Offered = choiceStats[kind].Offered;
-            cardData.Stats[kind].Picked = choiceStats[kind].Picked;
+            foreach (RunKind kind in RunKind.AllKinds)
+            {
+                // Summed rather than read directly, since that would add the character to the choice's own stats
+                Stats choice = choiceStats.Sum(new StatCategory(kind.Multiplayer, kind.Mode, character));
+                cardData.Stats[character, kind].Offered = choice.Offered;
+                cardData.Stats[character, kind].Picked = choice.Picked;
+            }
         }
     }
 }
@@ -639,7 +635,7 @@ private static void RelicStats(RunInfo run)
             _relics.Add(relicId, relicStats);
         }
 
-        Stats stats = relicStats[run.Kind];
+        Stats stats = relicStats[run.Character, run.Kind];
         stats.Picked++;
 
         if (run.Won)
@@ -734,7 +730,7 @@ public static void EventPopulate()
                             options.Add(option, optionStats);
                         }
 
-                        Stats stats = optionStats[run.Kind];
+                        Stats stats = optionStats[run.Character, run.Kind];
                         stats.Picked++;
 
                         if (run.Won)
@@ -809,7 +805,7 @@ private static HashSet<string> _characterSpecificAncients = new HashSet<string>
 };
 
 // The ancient dictionary key for an option's title key: options whose reward depends on the character are tracked per
-// character (e.g. "ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD")
+// character (e.g. "ARCHAIC_TOOTH.title_CHARACTER.IRONCLAD"), even when the tips don't filter by character
 private static string AncientChoiceKey(string choiceId, string? character)
 {
     return _characterSpecificAncients.Any(choiceId.Contains) && character != null
@@ -819,10 +815,6 @@ private static string AncientChoiceKey(string choiceId, string? character)
 
 private static void AncientStats(RunInfo run)
 {
-    string? character = run.LocalPlayer
-        .GetProperty("character")
-        .GetString();
-
     JsonElement history = run.Root.GetProperty("map_point_history");
 
     foreach (JsonElement act in history.EnumerateArray())
@@ -853,7 +845,7 @@ private static void AncientStats(RunInfo run)
                     continue;
                 }
 
-                string dictionaryKey = AncientChoiceKey(choiceId, character);
+                string dictionaryKey = AncientChoiceKey(choiceId, run.Character);
 
                 if (!_ancientChoices.TryGetValue(dictionaryKey, out CategorizedStats? choiceStats))
                 {
@@ -861,7 +853,7 @@ private static void AncientStats(RunInfo run)
                     _ancientChoices.Add(dictionaryKey, choiceStats);
                 }
 
-                Stats stats = choiceStats[run.Kind];
+                Stats stats = choiceStats[run.Character, run.Kind];
                 stats.Offered++;
 
                 bool wasChosen = choice.GetProperty("was_chosen").GetBoolean();
@@ -894,109 +886,142 @@ public static string GetFormattedAncientStats(string choiceId, string? character
 
 
 // Writes every stat to card_stats.json, relic_stats.json, event_stats.json, ancient_stats.json and character_stats.json, each item's stats
-// sectioned by category (see CategorizedJson). Rates go from 0 to 1, and are null when there are no samples.
+// sectioned by game mode and character (see WriteItem). Rates go from 0 to 1, and are null when there are no samples.
 private static void WriteStatsFiles()
 {
-    JsonObject cards = new JsonObject();
-    foreach (var (cardId, cardData) in _cards)
+    WriteJson("card_stats.json", writer =>
     {
-        cards[cardId] = CategorizedJson(category => PickAndWinJson(cardData.Stats.Sum(category)));
-    }
-    WriteJson("card_stats.json", cards);
+        foreach (var (cardId, cardData) in _cards)
+        {
+            WriteItem(writer, cardId, cardData.Stats.Characters, cardData.Stats.Sum, hasPicks: true);
+        }
+    });
 
-    JsonObject relics = new JsonObject();
-    foreach (var (relicId, relicStats) in _relics)
+    // Relics aren't offered to pick from here, they only count the runs that ended with them
+    WriteJson("relic_stats.json", writer =>
     {
-        relics[relicId] = CategorizedJson(category => WinJson(relicStats.Sum(category)));
-    }
-    WriteJson("relic_stats.json", relics);
+        foreach (var (relicId, relicStats) in _relics)
+        {
+            WriteItem(writer, relicId, relicStats.Characters, relicStats.Sum, hasPicks: false);
+        }
+    });
 
     // Grouped by event, with each picked option's stats
-    JsonObject events = new JsonObject();
-    foreach (var (eventName, options) in _events)
+    WriteJson("event_stats.json", writer =>
     {
-        JsonObject eventJson = new JsonObject();
-        foreach (var (option, optionStats) in options)
+        foreach (var (eventName, options) in _events)
         {
-            eventJson[option] = CategorizedJson(category =>
+            // Every character that's been to the event, so options a character never picked still show how often they could have
+            List<string> characters = options.Values.SelectMany(optionStats => optionStats.Characters).Distinct().ToList();
+
+            writer.WriteStartObject(eventName);
+            foreach (var (option, optionStats) in options)
             {
-                // Sum returns a new Stats, so this doesn't change the stored counts
-                Stats stats = optionStats.Sum(category);
-                stats.Offered = EventPickTotal(eventName, options, option, category);
-                return PickAndWinJson(stats);
-            });
+                WriteItem(writer, option, characters, category =>
+                {
+                    // Sum returns a new Stats, so this doesn't change the stored counts
+                    Stats stats = optionStats.Sum(category);
+                    stats.Offered = EventPickTotal(eventName, options, option, category);
+                    return stats;
+                }, hasPicks: true);
+            }
+            writer.WriteEndObject();
         }
-        events[eventName] = eventJson;
-    }
-    WriteJson("event_stats.json", events);
+    });
 
-    JsonObject ancients = new JsonObject();
-    foreach (var (choiceKey, choiceStats) in _ancientChoices)
+    WriteJson("ancient_stats.json", writer =>
     {
-        ancients[choiceKey] = CategorizedJson(category => PickAndWinJson(choiceStats.Sum(category)));
-    }
-    WriteJson("ancient_stats.json", ancients);
+        foreach (var (choiceKey, choiceStats) in _ancientChoices)
+        {
+            WriteItem(writer, choiceKey, choiceStats.Characters, choiceStats.Sum, hasPicks: true);
+        }
+    });
 
-    JsonObject characters = new JsonObject();
-    foreach (var (characterId, characterStats) in _characters)
+    // Characters count every run on them. They're already one character's stats, so they aren't sectioned by character again.
+    WriteJson("character_stats.json", writer =>
     {
-        characters[characterId] = CategorizedJson(category => WinJson(characterStats.Sum(category)));
-    }
-    WriteJson("character_stats.json", characters);
+        foreach (var (characterId, characterStats) in _characters)
+        {
+            writer.WriteStartObject(characterId);
+            WriteGameModes(writer, null, characterStats.Sum, hasPicks: false);
+            writer.WriteEndObject();
+        }
+    });
 }
 
-// One item's stats in every category: all runs in total, then singleplayer and multiplayer runs, each in total and by
-// game mode
-private static JsonObject CategorizedJson(Func<StatCategory, JsonObject> statsJson)
+// Writes one item's stats in every category: from every character's runs, then from each character's in the same layout.
+// Only has the given characters, the ones the item has been counted for.
+private static void WriteItem(Utf8JsonWriter writer, string name, IEnumerable<string> characters, Func<StatCategory, Stats> sum, bool hasPicks)
 {
-    JsonObject json = new JsonObject { ["total"] = statsJson(StatCategory.All) };
+    writer.WriteStartObject(name);
+    WriteGameModes(writer, null, sum, hasPicks);
+
+    writer.WriteStartObject("characters");
+    foreach (string character in characters.Order(StringComparer.Ordinal))
+    {
+        writer.WriteStartObject(character);
+        WriteGameModes(writer, character, sum, hasPicks);
+        writer.WriteEndObject();
+    }
+    writer.WriteEndObject();
+
+    writer.WriteEndObject();
+}
+
+// Writes one item's stats from a character's runs (null for every character's): all runs in total, then singleplayer and
+// multiplayer runs, each in total and by game mode
+private static void WriteGameModes(Utf8JsonWriter writer, string? character, Func<StatCategory, Stats> sum, bool hasPicks)
+{
+    WriteStats(writer, "total", sum(new StatCategory(null, null, character)), hasPicks);
 
     foreach (bool multiplayer in new[] { false, true })
     {
-        JsonObject section = new JsonObject { ["total"] = statsJson(new StatCategory(multiplayer, null)) };
+        writer.WriteStartObject(multiplayer ? "multiplayer" : "singleplayer");
+        WriteStats(writer, "total", sum(new StatCategory(multiplayer, null, character)), hasPicks);
         foreach (RunMode mode in Enum.GetValues<RunMode>())
         {
-            section[RunKind.ModeKey(mode)] = statsJson(new StatCategory(multiplayer, mode));
+            WriteStats(writer, RunKind.ModeKey(mode), sum(new StatCategory(multiplayer, mode, character)), hasPicks);
         }
-        json[multiplayer ? "multiplayer" : "singleplayer"] = section;
+        writer.WriteEndObject();
     }
-
-    return json;
 }
 
-private static JsonObject PickAndWinJson(Stats stats)
+private static void WriteStats(Utf8JsonWriter writer, string name, Stats stats, bool hasPicks)
 {
-    return new JsonObject
+    writer.WriteStartObject(name);
+    if (hasPicks)
     {
-        ["offered"] = stats.Offered,
-        ["picked"] = stats.Picked,
-        ["pickrate"] = Rate(stats.Picked, stats.Offered),
-        ["wins"] = stats.Wins,
-        ["losses"] = stats.Losses,
-        ["winrate"] = Rate(stats.Wins, stats.Wins + stats.Losses)
-    };
+        writer.WriteNumber("offered", stats.Offered);
+        writer.WriteNumber("picked", stats.Picked);
+        WriteRate(writer, "pickrate", stats.Picked, stats.Offered);
+    }
+    writer.WriteNumber("wins", stats.Wins);
+    writer.WriteNumber("losses", stats.Losses);
+    WriteRate(writer, "winrate", stats.Wins, stats.Wins + stats.Losses);
+    writer.WriteEndObject();
 }
 
-// Relics aren't offered to pick from here, they only count the runs that ended with them. Characters count every run on them.
-private static JsonObject WinJson(Stats stats)
+private static void WriteRate(Utf8JsonWriter writer, string name, int count, int total)
 {
-    return new JsonObject
+    if (total > 0)
     {
-        ["wins"] = stats.Wins,
-        ["losses"] = stats.Losses,
-        ["winrate"] = Rate(stats.Wins, stats.Wins + stats.Losses)
-    };
+        writer.WriteNumber(name, Math.Round((double)count / total, 4));
+    }
+    else
+    {
+        writer.WriteNull(name);
+    }
 }
 
-private static double? Rate(int count, int total)
+// Written straight to the file instead of building the JSON first, since the files are several MB in total and the game
+// waits for them at the end of a run
+private static void WriteJson(string fileName, Action<Utf8JsonWriter> writeItems)
 {
-    return total > 0 ? Math.Round((double)count / total, 4) : null;
+    using FileStream file = File.Create(StatsFilePath(fileName));
+    using Utf8JsonWriter writer = new Utf8JsonWriter(file, JsonOptions);
+    writer.WriteStartObject();
+    writeItems(writer);
+    writer.WriteEndObject();
 }
-
-private static void WriteJson(string fileName, JsonObject json)
-{
-    File.WriteAllText(StatsFilePath(fileName), json.ToJsonString(JsonOptions));
-}
-
 
 }

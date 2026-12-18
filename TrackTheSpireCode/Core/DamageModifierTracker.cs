@@ -26,6 +26,7 @@ namespace TrackTheSpire.TrackTheSpireCode.Core
         private static readonly TrackedRelic[] TrackedRelics =
         {
             new(typeof(StrikeDummy), false, AddDamageStats),
+            new(typeof(FakeStrikeDummy), false, AddDamageStats),
             new(typeof(MiniatureCannon), false, AddDamageStats),
             new(typeof(PenNib), false, AddDamageStats),
             new(typeof(PaperPhrog), false, AddDamageStats),
