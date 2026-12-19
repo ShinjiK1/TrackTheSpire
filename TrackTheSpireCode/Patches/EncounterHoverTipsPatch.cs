@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using System.Collections.Generic;
 using System.Linq;
+using MegaCrit.Sts2.Core.Localization;
 
 namespace TrackTheSpire.TrackTheSpireCode.Patches;
 
@@ -37,8 +38,14 @@ public static class EncounterHoverTipsPatch
         if (state?.CurrentRoom is not CombatRoom combatRoom)
             return;
 
-        // Get the current encounter ID.
-        string encounterId = "ENCOUNTER." + combatRoom.Encounter.Id.Entry;
+        // Get the current encounter.
+        var encounter = combatRoom.Encounter;
+
+        // Get the encounter ID for retrieving statistics.
+        string encounterId = "ENCOUNTER." + encounter.Id.Entry;
+
+        // Get the localized encounter name.
+        LocString encounterName = encounter.Title;
 
         // Get the selected run category.
         var category = StatHoverTip.CategoryToShow();
@@ -49,10 +56,10 @@ public static class EncounterHoverTipsPatch
             category
         );
 
-        // Add the encounter statistics to the existing hover tips.
+        // Add the encounter statistics using the encounter's actual name.
         hoverTips = hoverTips.Append(
-            StatHoverTip.Create(
-                StatHoverTip.Encounter,
+            StatHoverTip.CreateWithTitle(
+                encounterName,
                 description
             )
         );

@@ -34,7 +34,6 @@ public static class StatHoverTip
     public const string RelicWinRate = "TrackTheSpire-Relic_Win_Rate_Hovertip";
     public const string Event = "TrackTheSpire-Event_Hovertip";
     public const string Ancient = "TrackTheSpire-Ancient_Hovertip";
-    public const string Encounter = "TrackTheSpire-Encounter_Hovertip";
     public const string Character = "TrackTheSpire-Character_Hovertip";
 
     public static HoverTip Create(string item, string description)
@@ -63,7 +62,8 @@ public static class StatHoverTip
     // multiplayer lobby. Its tips only show character win rates, which don't need filtering by character.
     public static StatCategory CategoryFor(StartRunLobby lobby)
     {
-        return CategoryFor(new RunKind(lobby.NetService.Type.IsMultiplayer(), RunKind.ModeOf(lobby.GameMode, lobby.IsCustom, lobby.Ascension)));
+        return CategoryFor(new RunKind(lobby.NetService.Type.IsMultiplayer(),
+            RunKind.ModeOf(lobby.GameMode, lobby.IsCustom, lobby.Ascension)));
     }
 
     // The category chosen in the mod config, or with Current Game Mode this kind of run's own
@@ -79,6 +79,11 @@ public static class StatHoverTip
         string runStatsId = Create(Stats, "").Id;
         string winRateId = Create(RelicWinRate, "").Id;
         return hoverTips.Where(tip => tip.Id != runStatsId && tip.Id != winRateId);
+    }
+
+    public static HoverTip CreateWithTitle(LocString title, string description)
+    {
+        return new HoverTip(title, description);
     }
 }
 
