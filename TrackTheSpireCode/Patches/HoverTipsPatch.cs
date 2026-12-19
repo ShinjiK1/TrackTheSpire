@@ -1,4 +1,4 @@
-﻿﻿using Godot;
+﻿﻿﻿using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Context;
 using MegaCrit.Sts2.Core.Entities.Merchant;
@@ -34,6 +34,7 @@ public static class StatHoverTip
     public const string RelicWinRate = "TrackTheSpire-Relic_Win_Rate_Hovertip";
     public const string Event = "TrackTheSpire-Event_Hovertip";
     public const string Ancient = "TrackTheSpire-Ancient_Hovertip";
+    public const string Encounter = "TrackTheSpire-Encounter_Hovertip";
     public const string Character = "TrackTheSpire-Character_Hovertip";
 
     public static HoverTip Create(string item, string description)

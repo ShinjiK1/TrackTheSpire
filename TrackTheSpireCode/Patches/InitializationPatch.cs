@@ -27,6 +27,7 @@ public static class InitializationPatch
             RunExtract.RelicPopulate();
             RunExtract.EventPopulate();
             RunExtract.CharacterPopulate();
+            RunExtract.EncounterPopulate();
             RunExtract.Extract();
         }
         catch (Exception e)

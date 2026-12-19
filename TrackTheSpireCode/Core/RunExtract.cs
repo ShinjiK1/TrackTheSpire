@@ -28,6 +28,15 @@ public class Stats
     }
 }
 
+public class EncounterDamageStats
+{
+    // Damage and encounter counts, separated by character and run category.
+    public CategorizedStats Categories { get; set; } = new CategorizedStats();
+
+    // Death counts, separated by character and run category.
+    public CategorizedStats Deaths { get; set; } = new CategorizedStats();
+}
+
 public static class RunExtract
 {
     // The game's run history folder inside a profile's saves folder, holding one {StartTime}.run file per finished run
@@ -42,6 +51,8 @@ public static class RunExtract
     // Event id -> the stats of each of its options that's been picked, by the option's title key
     private static Dictionary<String, Dictionary<String, CategorizedStats>> _events = new Dictionary<String, Dictionary<String, CategorizedStats>>();
     private static Dictionary<String, CategorizedStats> _ancientChoices = new Dictionary<String, CategorizedStats>();
+    // Encounter ID -> damage statistics for each character and run category
+    private static Dictionary<String, EncounterDamageStats> _encounters = new Dictionary<String, EncounterDamageStats>();
     // Character id -> the local player's runs on it (Picked), and their wins and losses
     private static Dictionary<String, CategorizedStats> _characters = new Dictionary<String, CategorizedStats>();
     // Starter card id -> the character whose starting deck it's in (see StarterCardStats)
@@ -64,6 +75,7 @@ public static class RunExtract
         _events.Clear();
         _ancientChoices.Clear();
         _characters.Clear();
+        _encounters.Clear();
         _starterCards.Clear();
         _localPlayerIds.Clear();
         _countedRuns.Clear();
@@ -124,6 +136,11 @@ public static class RunExtract
         RelicStats(run);
         EventStats(run);
         AncientStats(run);
+        MainFile.Logger.Warn("Starting EncounterStats");
+
+        EncounterStats(run);
+
+        MainFile.Logger.Warn("Finished EncounterStats");
         return true;
     }
 
@@ -222,6 +239,22 @@ public static void CardPopulate()
         _cards.Add(card.Id.ToString(), (new CategorizedStats(), card.Rarity));
     }
 
+}
+
+// Fills the encounter dictionary with every encounter in the game
+public static void EncounterPopulate()
+{
+    foreach (var model in ModelDb.All)
+    {
+        if (model is not EncounterModel encounter)
+        {
+            continue;
+        }
+
+        string encounterId = encounter.Id.ToString();
+
+        _encounters.TryAdd(encounterId, new EncounterDamageStats());
+    }
 }
 
 // Parses through individual run file and updates card dictionary if a card is offered/picked and if the run was won after a card was picked.
@@ -884,6 +917,149 @@ public static string GetFormattedAncientStats(string choiceId, string? character
     return FormatCategory(category) + FormatPickAndWinRates(stats.Picked, stats.Offered, stats.Wins, stats.Wins + stats.Losses);
 }
 
+// Parses each run and tracks damage taken for every encounter type
+private static void EncounterStats(RunInfo run)
+{
+    // Check whether the player died to an encounter.
+    if (run.Root.TryGetProperty(
+            "killed_by_encounter",
+            out JsonElement killedByElement))
+    {
+        string? killedBy = killedByElement.GetString();
+
+        if (!string.IsNullOrEmpty(killedBy) &&
+            killedBy != "NONE.NONE")
+        {
+            // Create an entry if this encounter hasn't been recorded.
+            if (!_encounters.TryGetValue(
+                    killedBy,
+                    out EncounterDamageStats? killedEncounter))
+            {
+                killedEncounter = new EncounterDamageStats();
+                _encounters.Add(killedBy, killedEncounter);
+            }
+
+            // Increment the death count for this character and run category.
+            Stats deathStats = killedEncounter.Deaths[run.Character, run.Kind];
+            deathStats.Picked++;
+        }
+    }
+
+    // Process the encounter history to calculate damage and encounter counts.
+    if (!run.Root.TryGetProperty(
+            "map_point_history",
+            out JsonElement history))
+    {
+        return;
+    }
+
+    foreach (JsonElement act in history.EnumerateArray())
+    {
+        foreach (JsonElement mapPoint in act.EnumerateArray())
+        {
+            // Find the encounter associated with this map point.
+            if (!TryGetEncounterId(mapPoint, out string encounterId))
+            {
+                continue;
+            }
+
+            // Get the local player's statistics for this map point.
+            if (!TryGetLocalPlayerStats(mapPoint, run, out JsonElement player))
+            {
+                continue;
+            }
+
+            // Get the amount of damage taken during this encounter.
+            if (!player.TryGetProperty("damage_taken", out JsonElement damageElement) ||
+                !damageElement.TryGetInt32(out int damageTaken))
+            {
+                continue;
+            }
+
+            // Create an entry if this encounter hasn't been recorded before.
+            if (!_encounters.TryGetValue(
+                    encounterId,
+                    out EncounterDamageStats? encounterStats))
+            {
+                encounterStats = new EncounterDamageStats();
+                _encounters.Add(encounterId, encounterStats);
+            }
+
+            // Get statistics for this character and run category.
+            Stats stats = encounterStats.Categories[run.Character, run.Kind];
+
+            // Add damage and increment the encounter count.
+            stats.Offered += damageTaken;
+            stats.Picked++;
+        }
+    }
+}
+
+// Gets the encounter ID associated with a map point
+private static bool TryGetEncounterId(JsonElement mapPoint, out string encounterId)
+{
+    if (mapPoint.TryGetProperty("rooms", out JsonElement rooms))
+    {
+        foreach (JsonElement room in rooms.EnumerateArray())
+        {
+            if (!room.TryGetProperty("model_id", out JsonElement modelId))
+            {
+                continue;
+            }
+
+            string? id = modelId.GetString();
+
+            // Encounter IDs begin with ENCOUNTER.
+            if (!string.IsNullOrEmpty(id) &&
+                id.StartsWith("ENCOUNTER.", StringComparison.Ordinal))
+            {
+                encounterId = id;
+                return true;
+            }
+        }
+    }
+
+    encounterId = string.Empty;
+    return false;
+}
+
+
+public static string GetFormattedEncounterStats(
+    string encounterId,
+    StatCategory category)
+{
+    if (!_encounters.TryGetValue(
+            encounterId,
+            out EncounterDamageStats? encounterStats))
+    {
+        return FormatCategory(category) +
+               "Average damage taken: N/A\n" +
+               "Mortality rate: N/A";
+    }
+
+    // Get the encounter and death statistics for the selected category.
+    Stats stats = encounterStats.Categories.Sum(category);
+    Stats deaths = encounterStats.Deaths.Sum(category);
+
+    int encounterCount = stats.Picked;
+    int totalDamage = stats.Offered;
+    int deathCount = deaths.Picked;
+
+    // Calculate average damage.
+    string averageDamage = encounterCount > 0
+        ? $"{(double)totalDamage / encounterCount:F2}"
+        : "N/A";
+
+    // Calculate mortality rate.
+    string mortalityRate = encounterCount > 0
+        ? $"{(double)deathCount / encounterCount * 100:F2}%"
+        : "N/A";
+
+    return FormatCategory(category) +
+           $"Average damage taken: [blue]{averageDamage}[/blue]\n" +
+           $"Mortality rate: [blue]{mortalityRate}[/blue]";
+}
+
 
 // Writes every stat to card_stats.json, relic_stats.json, event_stats.json, ancient_stats.json and character_stats.json, each item's stats
 // sectioned by game mode and character (see WriteItem). Rates go from 0 to 1, and are null when there are no samples.
@@ -945,6 +1121,20 @@ private static void WriteStatsFiles()
             writer.WriteStartObject(characterId);
             WriteGameModes(writer, null, characterStats.Sum, hasPicks: false);
             writer.WriteEndObject();
+        }
+    });
+    
+    // Encounter damage statistics
+    WriteJson("encounter_stats.json", writer =>
+    {
+        foreach (var (encounterId, encounterStats) in _encounters)
+        {
+            WriteEncounterItem(
+                writer,
+                encounterId,
+                encounterStats.Categories.Characters,
+                encounterStats.Categories.Sum
+            );
         }
     });
 }
@@ -1021,6 +1211,97 @@ private static void WriteJson(string fileName, Action<Utf8JsonWriter> writeItems
     using Utf8JsonWriter writer = new Utf8JsonWriter(file, JsonOptions);
     writer.WriteStartObject();
     writeItems(writer);
+    writer.WriteEndObject();
+}
+
+// Writes one encounter's statistics for all characters and run categories
+private static void WriteEncounterItem(
+    Utf8JsonWriter writer,
+    string encounterId,
+    IEnumerable<string> characters,
+    Func<StatCategory, Stats> sum)
+{
+    writer.WriteStartObject(encounterId);
+
+    // Statistics across all characters
+    WriteEncounterGameModes(writer, null, sum);
+
+    // Statistics separated by character
+    writer.WriteStartObject("characters");
+
+    foreach (string character in characters.Order(StringComparer.Ordinal))
+    {
+        writer.WriteStartObject(character);
+
+        WriteEncounterGameModes(writer, character, sum);
+
+        writer.WriteEndObject();
+    }
+
+    writer.WriteEndObject();
+
+    writer.WriteEndObject();
+}
+
+
+// Writes encounter statistics for total, singleplayer, multiplayer, and individual game modes
+private static void WriteEncounterGameModes(
+    Utf8JsonWriter writer,
+    string? character,
+    Func<StatCategory, Stats> sum)
+{
+    WriteEncounterStats(
+        writer,
+        "total",
+        sum(new StatCategory(null, null, character))
+    );
+
+    foreach (bool multiplayer in new[] { false, true })
+    {
+        writer.WriteStartObject(multiplayer ? "multiplayer" : "singleplayer");
+
+        WriteEncounterStats(
+            writer,
+            "total",
+            sum(new StatCategory(multiplayer, null, character))
+        );
+
+        foreach (RunMode mode in Enum.GetValues<RunMode>())
+        {
+            WriteEncounterStats(
+                writer,
+                RunKind.ModeKey(mode),
+                sum(new StatCategory(multiplayer, mode, character))
+            );
+        }
+
+        writer.WriteEndObject();
+    }
+}
+
+
+// Writes total damage, encounter count, and average damage
+private static void WriteEncounterStats(
+    Utf8JsonWriter writer,
+    string name,
+    Stats stats)
+{
+    writer.WriteStartObject(name);
+
+    writer.WriteNumber("total_damage_taken", stats.Offered);
+    writer.WriteNumber("encounters", stats.Picked);
+
+    if (stats.Picked > 0)
+    {
+        double average = (double)stats.Offered / stats.Picked;
+
+        writer.WriteNumber("average_damage_taken", Math.Round(average, 2));
+    }
+    else
+    {
+        writer.WriteNull("average_damage_taken");
+    }
+
     writer.WriteEndObject();
 }
 
